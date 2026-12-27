@@ -20,7 +20,7 @@ export function heroView() {
           n.move > 0 && el("span", { class: "count move" }, `${n.move} 項順延`),
           n.lost > 0 && el("span", { class: "count lost" }, `${n.lost} 項放棄`),
           el("span", { class: "count" }, `${bs.length - n.move - n.lost - 1} 項不變`))),
-      el("dl", { class: "stats" }, stat("天數", `${nights}`), stat("總花費", money(bs.reduce((s, b) => s + b.cost, 0))), stat("監控航班", `${flights - S.unwatched.length}`))),
+      el("dl", { class: "stats" }, stat("天數", `${nights}`), stat("總花費", money(bs.reduce((s, b) => s + b.cost, 0))), stat("航班", `${flights}`))),
   ];
 }
 

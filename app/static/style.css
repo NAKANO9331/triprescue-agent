@@ -70,11 +70,13 @@ main { padding-bottom: 64px; }
 .bar { display: none; }
 
 /* ---------- 行程摘要 ---------- */
-.hero { margin-bottom: 20px; padding: 26px 28px; border-radius: 30px; background: var(--brand); }
-.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 18px 32px; flex-wrap: wrap; }
-.stats { display: flex; gap: 12px 36px; flex-wrap: wrap; }
-.stat dt { font-size: .875rem; color: #274a68; }
-.stat dd { font-size: 1.75rem; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
+.hero { margin-bottom: 20px; padding: 26px 28px; border-radius: 30px; background: #c4e3ff url("scene.svg") right bottom / cover; }
+.hero-top { display: grid; justify-items: start; gap: 22px; }
+.stats { display: flex; padding: 14px 8px; border-radius: 20px; background: var(--bg); }
+.stat { padding: 0 20px; }
+.stat + .stat { border-left: 1px solid var(--separator); }
+.stat dt { font-size: .8125rem; color: var(--label-2); white-space: nowrap; }
+.stat dd { font-size: 1.5rem; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
 .counts { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 4px; }
 .count { padding: 4px 12px; border-radius: 99px; font-size: .875rem; font-weight: 600; background: #ffffff; color: #3a444d; }
 .count.move { background: #ffeed6; color: #8a4700; }
@@ -268,6 +270,7 @@ dialog[open] { animation: rise .32s var(--ease); }
 .sheet-head .btn { margin-right: -10px; }
 
 /* ---------- 窄畫面 ---------- */
+@media (max-width: 519px) { .hero { background-image: url("scene-narrow.svg"); } }
 @media (max-width: 859px) {
   main, .toolbar { max-width: 640px; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
   .toolbar { min-height: 64px; }
@@ -275,10 +278,13 @@ dialog[open] { animation: rise .32s var(--ease); }
   .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .wide-only { display: none; }
-  .hero { padding: 20px 22px; border-radius: 26px; }
+  .hero { padding: 20px 14px 14px; border-radius: 26px; }
+  .hero .stack { padding-inline: 6px; }
+  .hero-top { grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 62px; }
   .large-title { font-size: 1.875rem; }
-  .stats { gap: 10px 24px; }
-  .stat dd { font-size: 1.5rem; }
+  .stats { flex-wrap: wrap; row-gap: 8px; padding: 12px 0; overflow: hidden; }
+  .stat { flex: 1 1 auto; margin-left: -1px; padding: 0 clamp(10px, 3.6vw, 18px); border-left: 1px solid var(--separator); }
+  .stat dd { font-size: 1.375rem; }
   .has-case[data-tab="act"] .hero, [data-tab="orders"] .hero, [data-tab="chat"] .hero { display: none; }
   [data-tab="act"] #trip, [data-tab="trip"] #side, [data-tab="orders"] #trip, [data-tab="chat"] #trip { display: none; }
   .has-tabs main { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
