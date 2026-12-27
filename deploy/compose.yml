@@ -1,0 +1,75 @@
+# 在專案根目錄執行：docker compose -f deploy/compose.yml up --build
+# 設定值放在 deploy/.env（從 .env.example 複製）
+x-app: &app
+  build: {context: .., dockerfile: deploy/Dockerfile}
+  image: triprescue
+  environment: &env
+    DATABASE_URL: postgresql://postgres:postgres@db:5432/triprescue
+    REDIS_URL: redis://redis:6379/0
+    APP_SECRET: ${APP_SECRET:-dev-only-secret}
+    DEMO_MODE: ${DEMO_MODE:-1}
+    LLM_MODEL: ${LLM_MODEL:-mock}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    LLM_RPM: ${LLM_RPM:-3000}
+    REFINE_WHEN: ${REFINE_WHEN:-always}
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+    TRUST_PROXY: ${TRUST_PROXY:-0}
+    DEMO_RPM: ${DEMO_RPM:-20}
+    METRICS_TOKEN: ${METRICS_TOKEN:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-TripRescue <noreply@localhost>}
+    LINE_CHANNEL_TOKEN: ${LINE_CHANNEL_TOKEN:-}
+    LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+    LINE_BOT_ID: ${LINE_BOT_ID:-}
+    AIRLINE: ${AIRLINE:-sim}
+    DUFFEL_TOKEN: ${DUFFEL_TOKEN:-}
+    FX_TWD: ${FX_TWD:-TWD=1}
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    SOURCES: ${SOURCES:-}
+    TDX_CLIENT_ID: ${TDX_CLIENT_ID:-}
+    TDX_CLIENT_SECRET: ${TDX_CLIENT_SECRET:-}
+    TAOYUAN_CSV_URL: ${TAOYUAN_CSV_URL:-}
+    FAULT_LOST_REQUEST: ${FAULT_LOST_REQUEST:-0}
+    FAULT_LOST_RESPONSE: ${FAULT_LOST_RESPONSE:-0}
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_PASSWORD: postgres, POSTGRES_DB: triprescue}
+    volumes: ["pgdata_v2:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres -d triprescue"], interval: 3s, retries: 20}
+  redis:
+    image: redis:7
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20}
+  api:
+    <<: *app
+    ports: ["8000:8000"]
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    environment: {<<: *env, WORKER_ROLE: core}
+    stop_grace_period: 20s
+    deploy: {replicas: 2}
+  agent-worker:                # AI 任務分開執行，再忙也不會拖慢訂位
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    environment: {<<: *env, WORKER_ROLE: agent}
+    stop_grace_period: 20s
+  poller:
+    <<: *app
+    command: ["python", "-m", "app.flights.poller"]
+
+  jaeger:                      # 加上 --profile tracing 啟動，並設定 OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+    image: jaegertracing/jaeger:latest
+    profiles: ["tracing"]
+    ports: ["16686:16686"]
+
+volumes: {pgdata_v2: {}}

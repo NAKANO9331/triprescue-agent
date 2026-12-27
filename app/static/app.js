@@ -1,0 +1,214 @@
+import { api, hasToken, setToken, stream } from "./api.js";
+import { el, icon, patch } from "./dom.js";
+import { bar, side, tools, tabs, tripView, sheetView } from "./views.js";
+
+const $ = (s) => document.querySelector(s);
+export const S = {
+  view: "home", tab: "act", note: "", mail: "", party: 2, busy: false, linked: true,
+  error: "", info: "", trip: null, case: null, pick: null, draft: null, down: false,
+  cfg: { demo: true, ai: false, email: false, line: null }, open: [], latest: null, contacts: [], notices: [], sheet: "sim",
+  prefs: { max_extra_cost: 20000, needs_checked_bag: false }, mailFlow: { email: "", code: "" }, lineCode: null, mcp: null,
+};
+
+export const option = () => S.case?.options?.find((o) => o.id === (S.case.chosen || S.pick));
+
+// ---------- 畫面 ----------
+let phase = "", lastPick = null;
+
+export function draw() {
+  const hadFocus = document.activeElement !== document.body;
+  document.body.dataset.tab = S.view === "import" ? "act" : S.tab;
+  patch($("#tools"), tools());
+  patch($("#tabs"), tabs());
+  $("#tabs").hidden = S.view === "import" || !S.trip;
+  patch($("#trip"), tripView());
+  patch($("#side"), side());
+  const b = bar();
+  $("#bar").hidden = !b.length;
+  document.body.classList.toggle("has-bar", !!b.length);
+  patch($("#bar"), b);
+  if ($("#sheet").open) patch($("#sheet"), sheetView());
+
+  const now = `${S.view}/${S.case?.id}/${S.case?.status}/${S.case?.round}/${!!S.draft}`;
+  if (now !== phase) {                              // 只在階段改變時播報，不會整塊重唸
+    phase = now;
+    $("#live").textContent = $("#side h2")?.textContent || "";
+    if (S.case?.status === "awaiting_choice") S.tab = document.body.dataset.tab = "act";
+  }
+  if (hadFocus && document.activeElement === document.body && !$("#sheet").open) $("#side h2")?.focus({ preventScroll: true });
+  if (option()?.id !== lastPick) { lastPick = option()?.id; if (lastPick) ripple(); }
+}
+
+function ripple() {                                 // 變動由上往下依序落定，表達「一件事牽動下一件」
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll("#trip .stop.source, #trip .stop.moved, #trip .stop.lost").forEach((row, i) =>
+    row.querySelectorAll(".when, .state").forEach((n) =>
+      n.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+        { duration: 280, delay: i * 45, easing: "cubic-bezier(.32,.72,0,1)", fill: "backwards" })));
+}
+
+export const act = (fn) => async () => {
+  if (S.busy) return;
+  Object.assign(S, { busy: true, error: "", info: "" });
+  draw();
+  try { await fn(); } catch (e) {
+    S.error = `${e.message}。`;
+    if (e.status === 401) signOut();
+  }
+  if (S.error || S.info) {                          // 結果要立刻看得到：重抓現況、切回處理頁、捲到訊息處並播報
+    if (S.case?.status === "awaiting_choice") await refresh().catch(() => {});
+    S.tab = "act";
+  }
+  S.busy = false;
+  draw();
+  if (S.error || S.info) { scrollTo({ top: 0 }); $("#live").textContent = S.error || S.info; }
+};
+
+export const set = (patchState) => () => { Object.assign(S, patchState); draw(); };
+export const openSheet = (which) => async () => {
+  S.sheet = which;
+  patch($("#sheet"), sheetView());
+  $("#sheet").showModal();
+  if (which === "notify") { await loadMe(S.case?.id).catch(() => {}); draw(); }
+};
+export const closeSheet = () => $("#sheet").close();
+$("#sheet").onclick = (e) => { if (e.target === e.currentTarget) closeSheet(); };
+
+// ---------- 動作 ----------
+let stop = () => {};
+
+const seen = (c) => Object.assign(c, { at: Date.now() });      // 伺服器只在有變動時推送，經過的時間由這裡自己算
+setInterval(() => { if (["awaiting_choice", "no_option"].includes(S.case?.status) && !document.hidden) draw(); }, 30000);
+
+async function loadMe(caseId) {
+  const me = await api("GET", `/api/me${caseId ? `?case=${caseId}` : ""}`);
+  Object.assign(S, { open: me.open_cases, latest: me.latest_case, contacts: me.contacts, notices: me.notifications });
+  return me;
+}
+
+function attach(me) {
+  if (S.case?.id === me.case.id && S.case.status !== "superseded") { S.case = seen(me.case); return; }
+  Object.assign(S, { trip: me.trip, case: seen(me.case), pick: me.case.options?.[0]?.id ?? null });
+  stop();
+  stop = stream(me.case.id, receive, (ok) => { if (S.linked !== ok) { S.linked = ok; draw(); } });
+}
+
+/** 換成另一個還沒處理的案件；行程一定要一起換成最新版。 */
+export const switchCase = (id) => act(async () => { S.nextTrip = null; attach(await loadMe(id)); S.tab = "act"; });
+
+export async function begin() {
+  stop();
+  const d = await api("POST", "/api/demo/start", { note: S.note });
+  setToken(d.token);
+  Object.assign(S, { case: null, pick: null, down: false, view: "home", draft: null, tab: "act", nextTrip: null });
+  S.trip = (await loadMe()).trip;
+}
+
+function signOut() {
+  stop();
+  setToken(null);
+  Object.assign(S, { case: null, trip: null, open: [], contacts: [], notices: [], mailFlow: { email: "", code: "" }, lineCode: null, mcp: null, view: S.cfg.demo ? "home" : "login" });
+}
+export const signOutEverywhere = act(async () => { await api("POST", "/api/logout-everywhere"); $("#sheet").close(); signOut(); if (S.cfg.demo) await begin(); });
+
+async function follow(from) {
+  for (let i = 0; i < 40; i++) {
+    const me = await loadMe();
+    if (me.latest_case && me.latest_case !== from) { attach(await loadMe(me.latest_case)); return; }
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+  throw Error("等不到重新規劃的結果，背景服務可能沒有啟動");
+}
+
+const OUTCOME = {
+  stale: "系統忽略了這則通知，因為它比已知的狀態還舊。",
+  no_change: "這則通知和目前的狀態相同，不需要處理。",
+  future: "系統拒絕了這則通知，因為它的時間在未來。",
+};
+
+export async function sendEvent(body) {
+  const from = S.latest;
+  const { outcome } = await api("POST", "/api/demo/event", body);
+  if (outcome === "applied") await follow(from);
+  else S.info = OUTCOME[outcome] || "通知沒有造成變動。";
+}
+
+async function refresh() {                          // 不等下一次推送，避免畫面還寫著「剛剛確認過」
+  const c = await api("GET", `/api/cases/${S.case.id}`);
+  if (c.id === S.case?.id) S.case = seen(c);
+}
+
+async function receive(c) {
+  if (c.id !== S.case?.id) return;
+  const was = S.case.status;
+  if (S.case.refining && c.planner === "agent" && c.status === was && c.round === S.case.round && c.options[0].id !== S.case.options[0].id)
+    S.info = `${S.cfg.ai ? "AI" : "模擬模型"}調整了推薦順序。你選的仍是 ${option()?.code}。`;
+  S.case = seen(c);
+  if (c.status === "superseded" && was !== "superseded") follow(c.id).catch((e) => { S.error = `${e.message}。`; }).then(draw);
+  if (c.status === "awaiting_choice" && !c.options.some((o) => o.id === S.pick)) S.pick = c.options[0].id;
+  if (c.status !== was) {                           // 同一趟行程的其他案件可能也變了
+    const me = await loadMe(c.id).catch(() => null);
+    if (me && c.status === "done") S.nextTrip = me.trip;
+  }
+  draw();
+}
+
+export const confirmPick = act(() => api("POST", `/api/cases/${S.case.id}/choose`, { option_id: S.pick }));
+export const settle = (booked) => act(() => api("POST", `/api/cases/${S.case.id}/settle`, { booked }));
+export const replan = act(() => api("POST", `/api/cases/${S.case.id}/replan`));
+
+export async function inject(what, info) {
+  const o = option(), leg = o && !o.own ? o.plan.itinerary.legs.at(-1).id : "";
+  await api("POST", "/api/demo/inject", { what, leg_id: leg });
+  S.info = info;
+}
+
+export async function parseMail() {
+  const d = await api("POST", "/api/import", { text: S.mail });
+  d.bookings.forEach((b, i) => Object.assign(b, { key: `d${i}`, priority: 3, flex: 0 }));
+  S.draft = d;
+}
+
+export async function createTrip() {
+  const bookings = S.draft.bookings.map(({ key, flex, ...b }) => ({ ...b, flexible_min: Math.round(flex * 60) }));
+  await api("POST", "/api/trips", { title: "我的行程", party: S.party, bookings, prefs: { ...S.prefs, note: S.note } });
+  Object.assign(S, { trip: (await loadMe()).trip, case: null, view: "mine", draft: null });
+}
+
+// ---------- 登入與通知 ----------
+export async function sendCode(purpose) {
+  const f = S.mailFlow, r = await api("POST", "/api/email/start", { email: f.email.trim(), purpose });
+  Object.assign(f, { id: r.id, demo: r.demo_code, code: "" });
+}
+export async function verifyCode() {
+  const r = await api("POST", "/api/email/verify", { id: S.mailFlow.id, code: S.mailFlow.code.trim() });
+  S.mailFlow = { email: "", code: "" };
+  if (r.token) { setToken(r.token); await enter(); } else await loadMe(S.case?.id);
+}
+export async function removeContact(channel) { await api("DELETE", `/api/contacts/${channel}`); await loadMe(S.case?.id); }
+export async function startMcp() { S.mcp = await api("POST", "/api/mcp-token"); }
+export async function startLine() { S.lineCode = await api("POST", "/api/line/start"); }
+
+/** 沿用上次的登入，或從通知信的連結進來。 */
+async function enter(caseId) {
+  const me = await loadMe(caseId);
+  Object.assign(S, { trip: me.trip, view: S.cfg.demo ? "home" : "mine" });
+  if (me.case && (caseId || me.open_cases.length)) attach(me);
+}
+
+async function boot() {
+  S.cfg = await api("GET", "/api/config");
+  const link = new URLSearchParams(location.hash.slice(1));
+  if (link.get("t")) {
+    setToken(link.get("t"));
+    history.replaceState(null, "", location.pathname);      // 網址列和瀏覽紀錄不留登入資訊
+  }
+  if (hasToken()) {
+    try { await enter(Number(link.get("case")) || undefined); if (S.trip || !S.cfg.demo) return; } catch (e) { if (e.status !== 401 && e.status !== 404) throw e; }
+    setToken(null);
+  }
+  if (S.cfg.demo) await begin(); else S.view = "login";
+}
+
+export const restart = () => { stop(); Object.assign(S, { busy: false, case: null, trip: null }); act(S.cfg.demo ? begin : boot)(); };
+act(boot)();

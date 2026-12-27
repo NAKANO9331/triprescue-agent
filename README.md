@@ -1,0 +1,111 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-horizontal-dark.svg">
+  <img src=".github/assets/logo-horizontal.svg" alt="TripRescue 旅行出包救援" height="88">
+</picture>
+
+[![ci](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml)
+
+班機取消時，自動找出受影響的巴士、旅館與門票，提出最多三個改搭方案，並在使用者確認後完成訂位與行程更新。
+
+![選擇方案](.github/assets/options.png)
+
+## 技術
+
+| 領域 | 採用 | 用途 |
+|---|---|---|
+| Agent | LangGraph、LangChain | 工具呼叫流程；以環境變數切換模型供應商 |
+| 協定 | MCP | 供 AI 助理查詢行程與方案，唯讀 |
+| 後端 | Python 3.13、FastAPI、Pydantic | API、SSE 即時更新、資料驗證 |
+| 資料與任務 | PostgreSQL 16 | 業務資料，以及具租約與步驟紀錄的任務佇列 |
+| 限流與推送 | Redis 7 | 全域模型額度、跨行程通知 |
+| 可觀測性 | OpenTelemetry、Prometheus | 跨佇列的單一 trace、指標 |
+| 工程 | uv、Ruff、pytest、Playwright、Docker、GitHub Actions | 套件鎖定、檢查、測試、部署 |
+
+## 架構
+
+```mermaid
+flowchart LR
+  F[航班事件<br/>webhook／輪詢] --> P[(PostgreSQL<br/>資料＋任務佇列)]
+  U[使用者] <-->|HTTP／SSE| B[FastAPI] <--> P
+  M[AI 助理] -->|MCP 唯讀| B
+  P --> W[core worker<br/>規劃、訂位、通知] -->|冪等鍵、補償| O[航空公司]
+  P --> G[agent worker<br/>LangGraph] --> L[LLM]
+  W & G --> R[(Redis)] --> B
+```
+
+- **模型只做取捨。** 時間、金額與可行性由規劃器計算，再經獨立驗證器檢查；agent 沒有訂位工具。
+- **模型不在等待路徑上。** 規則引擎先給出方案，模型在背景調整順序；模型失效時功能不中斷。
+- **故障可恢復。** worker 中止後，任務由其他 worker 從已完成的步驟接續。
+- **不重複訂位。** 以冪等鍵、條件式更新與資料庫約束保證；結果不明時不自動重送。
+
+## 快速開始
+
+```bash
+docker compose -f deploy/compose.yml up --build    # http://localhost:8000
+```
+
+預設使用模擬航班與模擬模型，不需要金鑰。接真實服務時，將 `deploy/.env.example` 複製為 `deploy/.env` 並填入設定，例如 `LLM_MODEL=openai:<模型名稱>`。
+
+MCP 端點為 `/mcp/`，以畫面「通知」中取得的唯讀權杖連線。
+
+<details><summary>本機開發</summary>
+
+需要 Python 3.13、[uv](https://docs.astral.sh/uv/)、PostgreSQL 16、Redis 7。
+
+```bash
+uv sync
+createdb -h 127.0.0.1 -U postgres triprescue
+createdb -h 127.0.0.1 -U postgres triprescue_test    # 測試用
+uv run python -m app.worker &
+uv run uvicorn app.api:app --port 8000
+```
+</details>
+
+## 實測
+
+2 核心單機，壓測程式與所有服務同機執行；模型與航空公司為模擬。
+
+| 情境 | 全部取得方案 | 確認到訂妥 P50 / P95 |
+|---|---|---|
+| 1000 組同時重排 | 5.6 秒 | 111 / 649 ms |
+| 1000 組，終止一個 worker，10% 請求與 10% 回應遺失 | 17.2 秒 | 255 / 1844 ms |
+| 3000 組同時重排 | 19.5 秒 | 132 / 771 ms |
+
+三種情境皆無超賣、重複案件或孤兒訂位。重現方式：
+
+```bash
+uv run python -m benchmarks.storm --trips 1000 --concurrency 256 --rpm 100000
+uv run python -m benchmarks.storm --trips 1000 --concurrency 256 --rpm 100000 --kill --faults 0.1
+uv run python -m benchmarks.storm --trips 3000 --concurrency 128 --rpm 50
+```
+
+## 工程規範
+
+- 分支以 `feat/`、`fix/`、`docs/` 開頭，commit 遵循 [Conventional Commits](https://www.conventionalcommits.org/)。
+- 合併前 CI 必須通過：Ruff、pytest、評測、故障注入壓測、瀏覽器走查、映像建置。
+- 資料庫只以新增遷移檔變更，已套用的檔案不可修改。
+- 狀態變更、任務與通知寫在同一個交易；鎖的順序固定為行程、案件、航班。
+- 修正錯誤時，先加入能重現它的測試。金鑰不得提交。
+
+## 專案結構
+
+```
+app/
+  agent/       LangGraph 流程、工具、模型閘道、MCP server
+  planning/    行程依賴、規劃器、驗證器
+  flights/     航班來源、事件合併、訂位介面
+  infra/       任務引擎、資料庫、限流、追蹤
+  routes/      HTTP 端點
+  static/      前端
+benchmarks/    壓測與評測
+deploy/        Docker 設定
+tests/         單元、整合與畫面測試
+```
+
+## 限制
+
+- 真實模型、TDX、桃園機場、Duffel 與 LINE 僅以假伺服器驗證，尚未以真實金鑰連線。
+- 訂位僅支援 Duffel 測試模式，沒有付款與退票流程。
+- 機場接送的時刻與價格為模擬資料，僅涵蓋成田、羽田至淺草。
+
+前端樣式的第三方授權見 [THIRD_PARTY_LICENSE](app/static/THIRD_PARTY_LICENSE.txt)。
