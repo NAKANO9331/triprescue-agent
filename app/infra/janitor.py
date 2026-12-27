@@ -14,6 +14,7 @@ OLD = {
     "flight_events": ("received_at < now() - $1 * interval '1 day'", "KEEP_EVENTS_D"),
     "audit": ("at < now() - $1 * interval '1 day'", "KEEP_EVENTS_D"),
     "notifications": ("created_at < now() - $1 * interval '1 day'", "KEEP_EVENTS_D"),
+    "chat_messages": ("created_at < now() - $1 * interval '1 day'", "KEEP_EVENTS_D"),
     "verifications": ("expires_at < now() - $1 * interval '1 day'", None),
 }
 
@@ -43,6 +44,7 @@ async def drop_markets(pool, ids: list[str]) -> None:
             """SELECT id FROM trips WHERE user_id = ANY($1) UNION
                SELECT tf.trip_id FROM trip_flights tf JOIN flights f ON f.id=tf.flight_id WHERE f.market = ANY($1)""", ids)]
         await con.execute("DELETE FROM notifications WHERE user_id = ANY($1)", ids)
+        await con.execute("DELETE FROM chat_messages WHERE user_id = ANY($1)", ids)
         await con.execute("DELETE FROM contacts WHERE user_id = ANY($1)", ids)
         await con.execute("DELETE FROM accounts WHERE user_id = ANY($1)", ids)
         await con.execute("DELETE FROM cases WHERE trip_id = ANY($1)", trips)

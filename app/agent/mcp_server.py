@@ -16,6 +16,8 @@ from mcp.types import ToolAnnotations
 from starlette.responses import JSONResponse
 
 from .. import auth, config
+from ..planning.domain import Trip
+from . import facts
 
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
@@ -30,15 +32,21 @@ def build(state) -> MCPServer:
     m = MCPServer("triprescue", instructions="查詢使用者的行程、航班異動與改搭方案。只能查詢，不能訂票；要改票時，請把 confirm_url 交給使用者自己確認。", log_level="WARNING")
     who = lambda ctx: auth.subject(_token(ctx.headers))
 
+    async def _latest(ctx) -> Trip | None:
+        doc = await state.pool.fetchval("SELECT doc FROM trips WHERE user_id=$1 ORDER BY id DESC LIMIT 1", who(ctx))
+        return doc and Trip.model_validate(doc)
+
     @m.tool(annotations=READ)
     async def get_trip(ctx: Context) -> dict[str, Any]:
-        """取得使用者最新一趟行程的所有預訂。"""
-        r = await state.pool.fetchrow("SELECT doc, version FROM trips WHERE user_id=$1 ORDER BY id DESC LIMIT 1", who(ctx))
-        if r is None:
-            return {"trip": None}
-        d = r["doc"]
-        return {"trip": {"title": d["title"], "party": d["party"], "version": r["version"],
-                         "bookings": [{k: b[k] for k in ("kind", "title", "start", "end")} for b in d["bookings"]]}}
+        """取得使用者最新一趟行程的所有訂單：機票、火車、巴士、住宿、門票、餐廳，含訂單編號與花費。"""
+        t = await _latest(ctx)
+        return {"trip": t and {"title": t.title, "party": t.party, "orders": facts.orders(t)["orders"], **facts.spending(t)}}
+
+    @m.tool(annotations=READ)
+    async def check_trip(ctx: Context) -> dict[str, Any]:
+        """檢查最新一趟行程的問題：時間重疊、銜接太趕、缺住宿、免費取消快到期。"""
+        t = await _latest(ctx)
+        return facts.checks(t) if t else {"problems": []}
 
     @m.tool(annotations=READ)
     async def list_disruptions(ctx: Context) -> dict[str, Any]:

@@ -1,12 +1,12 @@
-import { api, hasToken, setToken, stream } from "./api.js";
+import { api, converse, download, hasToken, setToken, stream, upload } from "./api.js";
 import { el, icon, patch } from "./dom.js";
 import { bar, side, tools, tabs, tripView, sheetView } from "./views.js";
 
 const $ = (s) => document.querySelector(s);
 export const S = {
-  view: "home", tab: "act", note: "", mail: "", party: 2, busy: false, linked: true,
+  view: "home", tab: "act", note: "", mail: "", files: [], party: 2, tripName: "", target: "current", edit: null, asking: null, busy: false, linked: true,
   error: "", info: "", trip: null, case: null, pick: null, draft: null, down: false,
-  cfg: { demo: true, ai: false, email: false, line: null }, open: [], latest: null, contacts: [], notices: [], sheet: "sim",
+  cfg: { demo: true, ai: false, email: false, line: null }, open: [], trips: [], checks: [], unwatched: [], chat: { messages: [], text: "", steps: null }, latest: null, contacts: [], notices: [], sheet: "sim",
   prefs: { max_extra_cost: 20000, needs_checked_bag: false }, mailFlow: { email: "", code: "" }, lineCode: null, mcp: null,
 };
 
@@ -17,10 +17,11 @@ let phase = "", lastPick = null;
 
 export function draw() {
   const hadFocus = document.activeElement !== document.body;
-  document.body.dataset.tab = S.view === "import" ? "act" : S.tab;
+  const full = S.view === "import" || !!S.edit;            // 匯入與編輯會佔滿處理區
+  document.body.dataset.tab = full ? "act" : S.tab;
   patch($("#tools"), tools());
   patch($("#tabs"), tabs());
-  $("#tabs").hidden = S.view === "import" || !S.trip;
+  $("#tabs").hidden = full || !S.trip;
   patch($("#trip"), tripView());
   patch($("#side"), side());
   const b = bar();
@@ -29,11 +30,10 @@ export function draw() {
   patch($("#bar"), b);
   if ($("#sheet").open) patch($("#sheet"), sheetView());
 
-  const now = `${S.view}/${S.case?.id}/${S.case?.status}/${S.case?.round}/${!!S.draft}`;
+  const now = `${S.view}/${S.tab}/${!!S.edit}/${S.case?.id}/${S.case?.status}/${S.case?.round}/${!!S.draft}`;
   if (now !== phase) {                              // 只在階段改變時播報，不會整塊重唸
     phase = now;
     $("#live").textContent = $("#side h2")?.textContent || "";
-    if (S.case?.status === "awaiting_choice") S.tab = document.body.dataset.tab = "act";
   }
   if (hadFocus && document.activeElement === document.body && !$("#sheet").open) $("#side h2")?.focus({ preventScroll: true });
   if (option()?.id !== lastPick) { lastPick = option()?.id; if (lastPick) ripple(); }
@@ -57,7 +57,7 @@ export const act = (fn) => async () => {
   }
   if (S.error || S.info) {                          // 結果要立刻看得到：重抓現況、切回處理頁、捲到訊息處並播報
     if (S.case?.status === "awaiting_choice") await refresh().catch(() => {});
-    S.tab = "act";
+    if (S.tab === "trip") S.tab = "act";
   }
   S.busy = false;
   draw();
@@ -81,8 +81,8 @@ const seen = (c) => Object.assign(c, { at: Date.now() });      // 伺服器只�
 setInterval(() => { if (["awaiting_choice", "no_option"].includes(S.case?.status) && !document.hidden) draw(); }, 30000);
 
 async function loadMe(caseId) {
-  const me = await api("GET", `/api/me${caseId ? `?case=${caseId}` : ""}`);
-  Object.assign(S, { open: me.open_cases, latest: me.latest_case, contacts: me.contacts, notices: me.notifications });
+  const me = await api("GET", `/api/me${caseId ? `?case=${caseId}` : S.trip ? `?trip=${S.trip.id}` : ""}`);
+  Object.assign(S, { trips: me.trips, checks: me.checks || [], unwatched: me.unwatched || [], open: me.open_cases, latest: me.latest_case, contacts: me.contacts, notices: me.notifications });
   return me;
 }
 
@@ -100,14 +100,14 @@ export async function begin() {
   stop();
   const d = await api("POST", "/api/demo/start", { note: S.note });
   setToken(d.token);
-  Object.assign(S, { case: null, pick: null, down: false, view: "home", draft: null, tab: "act", nextTrip: null });
+  Object.assign(S, { trip: null, edit: null, files: [], chat: { messages: [], text: "", steps: null }, case: null, pick: null, down: false, view: "home", draft: null, tab: "act", nextTrip: null });
   S.trip = (await loadMe()).trip;
 }
 
 function signOut() {
   stop();
   setToken(null);
-  Object.assign(S, { case: null, trip: null, open: [], contacts: [], notices: [], mailFlow: { email: "", code: "" }, lineCode: null, mcp: null, view: S.cfg.demo ? "home" : "login" });
+  Object.assign(S, { case: null, trip: null, trips: [], checks: [], edit: null, chat: { messages: [], text: "", steps: null }, open: [], contacts: [], notices: [], mailFlow: { email: "", code: "" }, lineCode: null, mcp: null, view: S.cfg.demo ? "home" : "login" });
 }
 export const signOutEverywhere = act(async () => { await api("POST", "/api/logout-everywhere"); $("#sheet").close(); signOut(); if (S.cfg.demo) await begin(); });
 
@@ -144,6 +144,7 @@ async function receive(c) {
   if (S.case.refining && c.planner === "agent" && c.status === was && c.round === S.case.round && c.options[0].id !== S.case.options[0].id)
     S.info = `${S.cfg.ai ? "AI" : "模擬模型"}調整了推薦順序。你選的仍是 ${option()?.code}。`;
   S.case = seen(c);
+  if (c.status === "awaiting_choice" && was !== c.status) S.tab = "act";
   if (c.status === "superseded" && was !== "superseded") follow(c.id).catch((e) => { S.error = `${e.message}。`; }).then(draw);
   if (c.status === "awaiting_choice" && !c.options.some((o) => o.id === S.pick)) S.pick = c.options[0].id;
   if (c.status !== was) {                           // 同一趟行程的其他案件可能也變了
@@ -163,16 +164,103 @@ export async function inject(what, info) {
   S.info = info;
 }
 
+// ---------- 訂單 ----------
+const withKeys = (list, from = 0) => list.map((b, i) => ({ ...b, key: `d${from + i}`, priority: b.priority ?? 3, flex: b.flex ?? 0 }));
+
 export async function parseMail() {
-  const d = await api("POST", "/api/import", { text: S.mail });
-  d.bookings.forEach((b, i) => Object.assign(b, { key: `d${i}`, priority: 3, flex: 0 }));
-  S.draft = d;
+  const d = S.files.length ? await upload("/api/import/files", S.files, S.mail) : await api("POST", "/api/import", { text: S.mail });
+  S.draft = { ...d, bookings: withKeys(d.bookings) };
+  S.files = [];
 }
 
-export async function createTrip() {
-  const bookings = S.draft.bookings.map(({ key, flex, ...b }) => ({ ...b, flexible_min: Math.round(flex * 60) }));
-  await api("POST", "/api/trips", { title: "我的行程", party: S.party, bookings, prefs: { ...S.prefs, note: S.note } });
-  Object.assign(S, { trip: (await loadMe()).trip, case: null, view: "mine", draft: null });
+const clean = ({ key, flex, issues, id, ...b }) => ({ ...b, flexible_min: Math.round((flex || 0) * 60) });
+
+/** 重新載入目前的行程；處理中的案件一併更新。 */
+export async function reload() {
+  const me = await loadMe();
+  S.trip = me.trip;
+  S.nextTrip = null;
+  if (!me.trip) { S.case = null; return; }
+  if (S.case && me.open_cases.some((c) => c.id === S.case.id)) await refresh();
+}
+
+export async function saveDraft() {
+  const bookings = S.draft.bookings.map(clean);
+  if (S.target === "current" && S.trip) {
+    await api("POST", `/api/trips/${S.trip.id}/bookings`, { bookings });
+    await reload();
+    S.info = `已加入 ${bookings.length} 筆訂單。`;
+  } else {
+    const r = await api("POST", "/api/trips", { title: S.tripName.trim() || "我的行程", party: S.party, bookings, prefs: { ...S.prefs, note: S.note } });
+    await openTrip(r.trip_id);
+    S.info = "行程已建立。";
+  }
+  Object.assign(S, { view: "mine", draft: null, mail: "", tab: "orders" });
+}
+
+export async function openTrip(id) {
+  stop();
+  Object.assign(S, { trip: { id }, case: null, pick: null, nextTrip: null, view: "mine", chat: { messages: [], text: "", steps: null } });
+  const me = await loadMe();
+  S.trip = me.trip;
+  if (me.case && me.open_cases.length) attach(me);
+}
+
+export async function saveEdit() {
+  const { data, where } = S.edit;
+  if (where === "trip") {
+    if (data.id) await api("PUT", `/api/trips/${S.trip.id}/bookings/${data.id}`, clean(data));
+    else await api("POST", `/api/trips/${S.trip.id}/bookings`, { bookings: [clean(data)] });
+    await reload();
+    S.info = data.id ? "訂單已更新。" : "已加入訂單。";
+    S.tab = "orders";
+  } else {
+    data.issues = [];
+    S.draft.bookings = data.key ? S.draft.bookings.map((b) => (b.key === data.key ? data : b)) : [...S.draft.bookings, ...withKeys([data], S.draft.bookings.length + 100)];
+  }
+  S.edit = null;
+}
+export async function removeOrder(id) { await api("DELETE", `/api/trips/${S.trip.id}/bookings/${id}`); S.asking = null; await reload(); S.info = "訂單已移除。"; }
+export async function removeTrip() {
+  await api("DELETE", `/api/trips/${S.trip.id}`);
+  stop();
+  Object.assign(S, { asking: null, trip: null, case: null, chat: { messages: [], text: "", steps: null } });
+  const me = await loadMe();
+  S.trip = me.trip;
+  if (me.case && me.open_cases.length) attach(me);
+  if (!S.trip && S.cfg.demo) await begin(); else S.info = "行程已刪除。";
+}
+export const saveCalendar = () => download(`/api/trips/${S.trip.id}/calendar.ics`, `${S.trip.title}.ics`);
+
+// ---------- 助理 ----------
+export async function openChat() {
+  S.tab = "chat";
+  if (!S.chat.loaded) S.chat.messages = (await api("GET", `/api/trips/${S.trip.id}/chat`)).messages;
+  S.chat.loaded = true;
+}
+export async function clearChat() { await api("DELETE", `/api/trips/${S.trip.id}/chat`); S.chat = { messages: [], text: "", steps: null, loaded: true }; }
+
+export async function askAssistant(text) {
+  const c = S.chat, q = text.trim();
+  if (!q || c.steps) return;
+  Object.assign(c, { text: "", steps: [], messages: [...c.messages, { id: `q${Date.now()}`, role: "user", text: q }] });
+  const show = () => { draw(); document.querySelector("#side .chat")?.lastElementChild?.scrollIntoView({ block: "nearest" }); };
+  const box = document.querySelector(".ask input");
+  if (box) box.value = "";                          // 重畫時會保留輸入中的文字，所以送出後要自己清空
+  show();
+  try {
+    await converse(`/api/trips/${S.trip.id}/chat`, q, (e) => {
+      if (e.type === "tool") c.steps.push(e);
+      else if (e.type === "restart") c.steps = [];
+      else c.messages = [...c.messages, { id: `a${Date.now()}`, role: "assistant", text: e.text, tools: e.tools, note: e.note }];
+      show();
+    });
+  } catch (e) {
+    c.messages = [...c.messages, { id: `e${Date.now()}`, role: "assistant", text: `${e.message}。`, tools: [], failed: true }];
+  }
+  c.steps = null;
+  show();
+  $("#live").textContent = c.messages.at(-1).text;
 }
 
 // ---------- 登入與通知 ----------

@@ -12,21 +12,33 @@ from .. import config, workflow
 from ..auth import bearer, current_user, limit, verify
 from ..flights.airline import SourceDown
 from ..infra.telemetry import span
+from ..orders.checks import check_trip
+from ..planning.domain import Trip
 from .common import OPEN, case_view
 
 r = APIRouter(prefix="/api")
 
 
+def about(trip: Trip) -> dict:
+    """檢查結果，以及哪些航班真的有資料來源在監控。"""
+    watched = lambda b: config.DEMO_MODE or (bool(config.SOURCES) and b.origin in config.POLL_AIRPORTS)
+    return {"checks": check_trip(trip), "unwatched": [b.id for b in trip.bookings if b.kind == "flight" and not watched(b)]}
+
+
 @r.get("/me")
-async def me(req: Request, case: int | None = None, user: str = Depends(current_user)):
+async def me(req: Request, case: int | None = None, trip: int | None = None, user: str = Depends(current_user)):
     p = req.app.state.pool
-    t = await p.fetchrow("SELECT id, doc, version FROM trips WHERE user_id=$1 ORDER BY id DESC LIMIT 1", user)
+    if case and not trip:                                    # 從通知信進來：切到那個案件所屬的行程
+        trip = await p.fetchval("SELECT trip_id FROM cases WHERE id=$1 AND user_id=$2", case, user)
+    every = await p.fetch("SELECT id, doc->>'title' AS title, doc->'bookings'->0->>'start' AS start FROM trips WHERE user_id=$1 ORDER BY id DESC LIMIT 50", user)
+    t = await p.fetchrow("SELECT id, doc, version FROM trips WHERE user_id=$1 ORDER BY (id=$2) DESC NULLS LAST, id DESC LIMIT 1", user, trip)
     rows = await p.fetch(
         """SELECT c.id, c.status, c.flight_id, f.code, f.origin, f.dest FROM cases c JOIN flights f ON f.id=c.flight_id
            WHERE c.user_id=$1 AND c.trip_id=$2 AND c.status=ANY($3) ORDER BY f.dep, c.id""", user, t and t["id"], list(OPEN))
     latest = await p.fetchval("SELECT max(id) FROM cases WHERE user_id=$1 AND trip_id=$2 AND status<>'superseded'", user, t and t["id"])
     cid = case or (rows[0]["id"] if rows else latest)
-    return {"trip": t and {"id": t["id"], "version": t["version"], **t["doc"]}, "case": cid and await case_view(p, cid, user),
+    return {"trip": t and {"id": t["id"], "version": t["version"], **t["doc"]}, "trips": [dict(x) for x in every], **(about(Trip.model_validate(t["doc"])) if t else {}),
+            "case": cid and await case_view(p, cid, user),
             "open_cases": [dict(x) for x in rows], "latest_case": latest,
             "contacts": [dict(x) for x in await p.fetch("SELECT channel, address FROM contacts WHERE user_id=$1 AND channel='email' UNION ALL SELECT channel, '' FROM contacts WHERE user_id=$1 AND channel='line'", user)],
             "notifications": [dict(x) for x in await p.fetch(

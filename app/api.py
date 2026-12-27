@@ -15,7 +15,8 @@ from .agent.llm import make_llm
 from .flights.airline import make_airline
 from .infra import db, telemetry
 from .infra.bus import Bus
-from .routes import account, cases, demo, ops, trips
+from .live.info import Live
+from .routes import account, assistant, cases, demo, ops, trips
 
 STATIC = Path(__file__).parent / "static"
 
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI):
     s = app.state
     s.pool, s.bus = await db.connect(), Bus()
     s.airline, s.llm, s.sender = make_airline(s.pool), make_llm(s.bus), notify.Sender()
+    s.live = Live()
     background = [asyncio.create_task(s.bus.pump()), asyncio.create_task(s.bus.watch(s.pool))]
     async with mcp_app.router.lifespan_context(mcp_app):
         yield
@@ -61,7 +63,7 @@ app.add_middleware(SecurityHeaders)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 mcp_app = mcp_server.asgi(app.state)
 app.mount("/mcp", mcp_server.Gate(mcp_app, app.state))
-for m in (cases, trips, demo, account, ops):
+for m in (cases, trips, assistant, demo, account, ops):
     app.include_router(m.r)
 
 

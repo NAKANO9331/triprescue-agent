@@ -129,7 +129,7 @@ def repair(trip: Trip, broken_id: str, it: Itinerary, now: datetime | None = Non
                            hours=link.hours, new_title=f"{link.title}到{b.area}" if b.id in after else f"{b.area}到{link.title}")
                 add = fee + b.cost
             else:
-                new_end = b.end if b.spans else new + (b.end - b.start)
+                new_end = b.end if b.kind == "hotel" else new + (b.end - b.start)
                 c = Change(**base, action="shift", new_start=new, new_end=new_end, fee=b.change_fee)
                 add = b.change_fee
             if new_end > new:

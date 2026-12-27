@@ -1,11 +1,13 @@
 // 極小的畫面更新工具：重畫時沿用原本的節點，鍵盤焦點、捲動位置和輸入內容才不會不見。
-const EVENTS = ["onclick", "oninput", "onchange", "ontoggle", "onsubmit"];
+const EVENTS = ["onclick", "oninput", "onchange", "ontoggle", "onsubmit", "ondrop", "ondragover", "onkeydown"];
 const PATHS = {
   flight: '<path fill="currentColor" stroke="none" d="M21.5 12c0 .9-.9 1.5-2.2 1.5h-4.6L10.4 21H8.2l2.2-7.5H6.3L4.6 16H3l1-4-1-4h1.6l1.7 2.5h4.1L8.2 3h2.2l4.3 7.5h4.6c1.3 0 2.2.6 2.2 1.5Z"/>',
   transfer: '<rect x="4.5" y="4" width="15" height="13" rx="2.5"/><path d="M4.5 11.5h15M8 17v2.5M16 17v2.5M8 14.3h.01M16 14.3h.01"/>',
   hotel: '<path d="M3 19V6M3 15.5h18V19M21 15.5v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11.5" r="1.7"/>',
   meal: '<path d="M7 3v18M4 3v4.5a3 3 0 0 0 6 0V3M17 21v-7M17 14c-2 0-2.8-1.6-2.8-4.5S15.3 3 17 3Z"/>',
   activity: '<path d="M4 7h16v3.2a1.9 1.9 0 0 0 0 3.6V17H4v-3.2a1.9 1.9 0 0 0 0-3.6Z"/><path d="M14 7.5v9" stroke-dasharray="2 2.5"/>',
+  bus: '<rect x="4.5" y="4" width="15" height="13" rx="2.5"/><path d="M4.5 11.5h15M8 17v2.5M16 17v2.5M8 14.3h.01M16 14.3h.01"/>',
+  train: '<rect x="5.5" y="3.5" width="13" height="13.5" rx="4"/><path d="M5.5 11h13M9 14h.01M15 14h.01M9 17l-2.5 3.5M15 17l2.5 3.5M12 3.5V11"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chevron: '<path d="m9 5 7 7-7 7"/>',
   warn: '<path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5M12 17h.01"/>',

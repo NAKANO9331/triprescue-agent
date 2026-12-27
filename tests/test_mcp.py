@@ -28,8 +28,8 @@ async def test_assistant_can_read_but_not_book(http, clean, deps, connect):
     t = (await http.post("/api/mcp-token", headers=h)).json()
     async with connect(t["token"]) as m:
         tools = (await m.list_tools()).tools
-        assert {x.name for x in tools} == {"get_trip", "list_disruptions", "get_options"} and all(x.annotations.read_only_hint for x in tools)
-        assert len((await m.call_tool("get_trip", {})).structured_content["trip"]["bookings"]) > 5
+        assert {x.name for x in tools} == {"get_trip", "check_trip", "list_disruptions", "get_options"} and all(x.annotations.read_only_hint for x in tools)
+        assert len((await m.call_tool("get_trip", {})).structured_content["trip"]["orders"]) > 5
         d = (await m.call_tool("list_disruptions", {})).structured_content["disruptions"]
         assert [x["id"] for x in d] == [c["id"]]
         o = (await m.call_tool("get_options", {"case_id": c["id"]})).structured_content

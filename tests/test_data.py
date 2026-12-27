@@ -8,12 +8,13 @@ import httpx
 import pytest
 
 from app import auth, config
-from app.agent.importer import check, rule_parse
+from app.agent.importer import check
 from app.flights.airline import ProviderTimeout
 from app.flights.duffel import Duffel, DuffelError, LiveModeRefused
 from app.flights.sources import TDX, TPE, Taoyuan, poll_interval, reconcile
 from app.flights.status import Obs, ingest, resolve
 from app.infra import store
+from app.orders.rules import rule_parse
 from app.planning.planner import max_age
 from app.planning.scenario import base_day, network
 
@@ -182,13 +183,18 @@ NT$9,000
 def test_import_rejects_anything_not_in_the_mail():
     good, bad = check(rule_parse(MAIL), MAIL)
     assert [g.kind for g in good] == ["flight", "hotel", "meal", "flight"] and not bad
-    assert good[0].cost == 12400 and "沒有結束時間" in good[2].issues[0]
+    assert (good[0].price, good[0].currency) == (12400, "TWD") and "沒有結束時間" in good[2].issues[0]
     base = rule_parse(MAIL)[0]
     for lie in ({"quote": "航班 CI 100 2027-03-05 08:50"}, {"start": "2027-03-05T09:50"}, {"start": "2027-04-05T08:50"},
-                {"origin": "XXX"}, {"start": "明天早上"}, {"end": "2027-03-05T14:15"}):
+                {"start": "明天早上"}, {"end": "2027-03-05T14:15"}):
         good, bad = check([base | lie], MAIL)
         assert not good and len(bad) == 1, lie
     assert check(["亂填", None, {}], MAIL)[0] == []
+    # 次要欄位對不上：拿掉那個欄位並提醒，不影響整筆；機場不明則保留給使用者補
+    (d,), _ = check([base | {"ref": "FAKE99", "price": 99999}], MAIL)
+    assert d.ref is None and d.price is None and len(d.issues) == 2
+    (d,), _ = check([base | {"origin": "XXX"}], MAIL)
+    assert any("出發機場" in x for x in d.issues)
 
 
 async def test_import_to_monitored_trip(http, clean, deps):
@@ -210,9 +216,9 @@ async def test_import_bad_requests(http, clean):
     h = {"Authorization": "Bearer " + auth.make_token("demo-bad")}
     hotel = {"kind": "hotel", "title": "x", "start": "2027-03-05T16:00", "end": "2027-03-06T11:00"}
     fl = {"kind": "flight", "title": "f", "flight_code": "BR 1", "origin": "TPE", "dest": "NRT", "start": "2027-03-05T08:00", "end": "2027-03-05T07:00"}
-    for items in ([hotel], [fl], [fl | {"end": "2027-03-05T12:00", "origin": "ZZZ"}], [fl | {"start": "x"}]):
+    for items in ([hotel | {"end": "2027-03-05T15:00"}], [fl], [fl | {"end": "2027-03-05T12:00", "origin": "ZZZ"}], [fl | {"start": "x"}]):
         assert (await http.post("/api/trips", json={"bookings": items}, headers=h)).status_code == 422, items
-    codes = [(await http.post("/api/import", json={"text": "hi"}, headers=h)).status_code for _ in range(4)]
+    codes = [(await http.post("/api/import", json={"text": "hi"}, headers=h)).status_code for _ in range(8)]
     assert codes[0] == 200 and 429 in codes
 
 

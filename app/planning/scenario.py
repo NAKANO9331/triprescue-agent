@@ -50,18 +50,21 @@ def demo_trip(net: dict, note: str = "") -> Trip:
     t = lambda h, m=0: d + timedelta(hours=h, minutes=m)
     B = Booking
     return Trip(title="東京三天兩夜", party=4, prefs=Prefs(max_extra_cost=8000, latest_arrival_hour=22, needs_checked_bag=True, note=note), bookings=[
-        B(id="f1", kind="flight", title="SKY 801 桃園 → 成田", start=main.dep, end=main.arr, cost=32800, locked=True, flight_ids=[main.id]),
+        B(id="f1", kind="flight", title="SKY 801 桃園 → 成田", start=main.dep, end=main.arr, cost=32800, locked=True, flight_ids=[main.id],
+          origin="TPE", dest="NRT", ref="QK7M2P", seat="32A、32B、32C、32D", vendor="天際航空"),
         B(id="bus", kind="transfer", title="機場巴士到淺草", start=t(14, 30), end=t(16), cost=700, latest_start=t(36), locked=True,
           hours=[("06:00", "23:00")], airport="NRT", area="淺草"),
-        B(id="hotel", kind="hotel", title="淺草 小町旅館", start=t(16, 30), end=t(59), cost=15200, latest_start=t(46), locked=True),
+        B(id="hotel", kind="hotel", title="淺草 小町旅館", start=t(16, 30), end=t(59), cost=15200, latest_start=t(46), locked=True,
+          ref="KM-204817", place="東京都台東區（虛構地址）", vendor="小町旅館官網", cancel_by=t(-24)),
         B(id="river", kind="activity", title="隅田川 夕陽遊船", start=t(17), end=t(18), cost=3600, priority=2),
         B(id="dinner", kind="meal", title="壽喜燒 預約 4 位", start=t(18, 45), end=t(20, 15), cost=2000, latest_start=t(21), priority=4,
           hours=[("11:30", "14:00"), ("17:00", "20:45")]),
-        B(id="show", kind="activity", title="深夜爵士演出", start=t(21, 30), end=t(23), cost=6400, priority=3),
-        B(id="park", kind="activity", title="樂園一日票（限當日）", start=t(33), end=t(44), cost=9200, priority=5),
+        B(id="show", kind="activity", title="深夜爵士演出", start=t(21, 30), end=t(23), cost=6400, priority=3, ref="JZ-55120", seat="B 區 12 至 15 號"),
+        B(id="park", kind="activity", title="樂園一日票（限當日）", start=t(33), end=t(44), cost=9200, priority=5, ref="PK-7730419"),
         B(id="bus2", kind="transfer", title="淺草到成田機場巴士", start=t(58), end=t(59, 30), cost=700, locked=True,
           hours=[("05:00", "21:00")], airport="NRT", area="淺草"),
-        B(id="f2", kind="flight", title="SKY 822 成田 → 桃園", start=back.dep, end=back.arr, cost=32800, locked=True, flight_ids=[back.id]),
+        B(id="f2", kind="flight", title="SKY 822 成田 → 桃園", start=back.dep, end=back.arr, cost=32800, locked=True, flight_ids=[back.id],
+          origin="NRT", dest="TPE", ref="QK7M2P", seat="28A、28B、28C、28D", vendor="天際航空"),
     ], edges=[
         Edge(src="f1", dst="bus", buffer_min=60), Edge(src="bus", dst="hotel", buffer_min=15),
         Edge(src="bus", dst="river", buffer_min=45), Edge(src="river", dst="dinner", buffer_min=30),

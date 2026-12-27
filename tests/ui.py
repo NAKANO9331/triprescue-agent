@@ -8,6 +8,7 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
+ICS = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Asia/Tokyo:20270306T100000\r\nDTEND;TZID=Asia/Tokyo:20270306T113000\r\nSUMMARY:茶道體驗\r\nEND:VEVENT\r\nEND:VCALENDAR"
 AUDIT = r"""() => {
   const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 };
   const lum = c => .2126 * lin(c[0]) + .7152 * lin(c[1]) + .0722 * lin(c[2]);
@@ -75,10 +76,27 @@ def walk(b, base, out, scheme, width, height, scale=1):
     click("重新開始"); seen("目前一切正常"); click("去程延誤 1 小時"); seen("請選一個方案")
     pg.click(".opt:has-text('續搭')"); click("續搭原班機"); seen("依新時間更新")
     click("重新開始"); seen("目前一切正常"); click("回程取消"); seen("請選一個方案"); simulate("航空公司恢復"); seen("航班恢復正常")
-    click("重新開始"); seen("目前一切正常"); click("匯入訂位確認信"); click("整理成草稿"); seen("請先貼上信件內容")
-    click("使用範例信件"); pg.wait_for_timeout(300); click("整理成草稿"); seen("請確認這些預訂")
-    pg.fill(".draft input >> nth=0", "6"); pg.fill(".draft input >> nth=1", "2"); pg.click("text=需要託運行李"); check("drafts")
-    click("建立行程"); seen("目前一切正常"); click("去程取消"); seen("請選一個方案")
+    click("重新開始"); seen("目前一切正常"); click("加入訂單"); click("整理成草稿"); seen("請先選擇檔案或貼上信件"); check("import")
+    # 訂單：範例信件加上檔案 → 草稿可編輯 → 加入目前行程
+    click("使用範例信件"); pg.wait_for_timeout(300)
+    pg.set_input_files("input[type=file]", [{"name": "活動.ics", "mimeType": "text/calendar", "buffer": ICS.encode()}, {"name": "照片.png", "mimeType": "image/png", "buffer": b"\x89PNG"}])
+    seen("活動.ics"); click("整理成草稿"); seen("請確認這 3 筆訂單"); seen("讀不了圖片"); check("drafts")
+    pg.click(".draft:has-text('茶道') button:has-text('編輯')"); seen("編輯訂單"); pg.fill("input[maxlength='60']", "A 席"); check("edit"); click("儲存"); seen("座位 A 席")
+    click("加入行程"); seen("已加入 3 筆訂單"); check("orders")
+    pg.click(".order:has-text('新幹線') summary"); seen("JR-5512"); click("複製編號"); pg.wait_for_selector("text=已複製")
+    pg.click(".order[open] button:has-text('移除')"); click("確定移除"); seen("訂單已移除"); assert not pg.is_visible(".order:has-text('新幹線')")
+    with pg.expect_download() as f:
+        click("存成行事曆")
+    assert "BEGIN:VCALENDAR" in open(f.value.path(), encoding="utf-8").read()
+    # 助理：由工具查詢，重新整理後對話還在
+    click("助理"); click("飯店的訂單編號"); seen("KM-204817"); pg.fill(".ask input", "第二天有什麼行程"); pg.keyboard.press("Enter"); seen("樂園一日票")
+    assert pg.input_value(".ask input") == "", "送出後輸入框沒有清空"
+    check("chat"); pg.reload(); seen("目前一切正常"); click("助理"); seen("樂園一日票"); click("清除對話"); seen("接下來要去哪裡")
+    click("處理"); click("去程取消"); seen("請選一個方案")
+    # 建立另一趟行程並切換
+    click("訂單"); click("加入訂單"); click("使用範例信件"); pg.wait_for_timeout(300); click("整理成草稿"); seen("請確認這"); pg.select_option("select", "new"); check("new-trip")
+    pg.fill("input[placeholder='我的行程']", "第二趟"); click("建立行程"); seen("行程已建立"); assert pg.locator("#side select option").count() == 2
+    click("刪除整趟行程"); click("確定刪除"); seen("行程已刪除")
 
     # 通知：驗證信箱 → 出事時留下通知紀錄
     click("重新開始"); seen("目前一切正常"); click("通知"); pg.wait_for_selector("dialog >> text=最近的通知", state="detached")
@@ -127,8 +145,8 @@ def login(b, base, out):
     if out:
         pg.screenshot(path=f"{out}/live-login.png")
     pg.fill("input[inputmode=numeric]", re.findall(r"驗證碼是 (\d{6})", mails())[-1]); pg.keyboard.press("Enter")
-    pg.wait_for_selector("text=還沒有行程"); pg.click("button:has-text('匯入訂位確認信')"); pg.click("button:has-text('使用範例信件')")
-    pg.wait_for_timeout(300); pg.click("button:has-text('整理成草稿')"); pg.click("button:has-text('建立行程')"); pg.wait_for_selector("text=一有異動就會通知你")
+    pg.wait_for_selector("text=還沒有行程"); pg.click("button:has-text('加入訂單')"); pg.click("button:has-text('使用範例信件')")
+    pg.wait_for_timeout(300); pg.click("button:has-text('整理成草稿')"); pg.click("button:has-text('建立行程')"); pg.wait_for_selector("text=行程已建立"); pg.click("button:has-text('處理')"); pg.wait_for_selector("text=沒有資料來源")
     if out:
         pg.screenshot(path=f"{out}/live-home.png")
     # 關掉網頁 → 航空公司送來取消事件 → 收到一封信 → 點信中連結直接看到這件事

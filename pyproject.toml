@@ -5,6 +5,7 @@ description = "班機取消後，替整趟行程重新規劃並完成改票的 a
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "airportsdata>=20261207",
     "asyncpg>=0.32",
     "fastapi>=0.168",
     "httpx>=0.29",
@@ -16,7 +17,10 @@ dependencies = [
     "opentelemetry-sdk>=1.46",
     "prometheus-client>=0.27",
     "pydantic>=2.13",
+    "pypdf>=7.4",
+    "python-multipart>=0.0.37",
     "redis>=8.2",
+    "tzdata>=2026.6",
     "uvicorn[standard]>=0.55",
 ]
 

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-Kind = Literal["flight", "transfer", "hotel", "activity", "meal"]
+Kind = Literal["flight", "train", "bus", "transfer", "hotel", "activity", "meal"]
 Hours = list[tuple[str, str]]      # 每天可「開始」的時段，例如 [("06:00", "23:00")]；跨夜請拆成兩段
 MIN_CONNECT = 90                   # 轉機最少分鐘數
 OWN_CONNECT = 60                   # 原本就買好的聯程，放寬到 60
@@ -28,10 +28,22 @@ class Booking(BaseModel):
     flight_ids: list[str] = []            # 航班的每一段
     airport: str | None = None            # 接送：連接哪個機場
     area: str | None = None               # 接送：連接哪個地區
+    loose: bool = False                   # 和別的項目重疊，不佔時段（例如整天有效的票券）
+    # 以下是訂單資料，重排時不會用到
+    ref: str | None = None
+    vendor: str | None = None
+    seat: str | None = None
+    place: str | None = None
+    origin: str | None = None
+    dest: str | None = None
+    zone: str | None = None
+    price: float | None = None
+    currency: str | None = None
+    cancel_by: datetime | None = None
 
     @property
     def spans(self) -> bool:              # 飯店是一段期間，不參與重疊檢查
-        return self.kind == "hotel"
+        return self.kind == "hotel" or self.loose
 
     @model_validator(mode="after")
     def _order(self):
@@ -238,7 +250,9 @@ def apply_plan(trip: Trip, plan: Plan) -> Trip:
         if c.new_title:
             upd["title"] = c.new_title
         if c.action == "replace":
-            upd["flight_ids"] = [x.id for x in plan.itinerary.legs]
+            upd |= {"flight_ids": [x.id for x in plan.itinerary.legs], "origin": plan.itinerary.origin, "dest": plan.itinerary.dest}
+            if not plan.itinerary.own:                       # 換了航班，舊的訂位代號和座位不再有效
+                upd |= {"ref": None, "seat": None, "price": None, "currency": None, "cancel_by": None}
         if c.action == "swap":
             upd |= {"airport": c.airport, "hours": c.hours, "cost": c.fee}
         kept.append(b.model_copy(update=upd))

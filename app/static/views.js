@@ -1,35 +1,24 @@
 // 所有畫面片段。只讀狀態、回傳節點，不直接呼叫後端。
-import { S, act, begin, closeSheet, confirmPick, createTrip, draw, inject, openSheet, option, parseMail, removeContact, replan, restart, sendCode, sendEvent, set, settle, signOutEverywhere, startLine, startMcp, switchCase, verifyCode } from "./app.js";
+import { S, act, begin, closeSheet, confirmPick, draw, inject, openSheet, option, removeContact, replan, restart, sendCode, sendEvent, set, settle, openChat, signOutEverywhere, startLine, startMcp, switchCase, verifyCode } from "./app.js";
+import { chatView } from "./chat.js";
 import { el, icon } from "./dom.js";
+import { btn, copyButton, day, disclose, hm, money, notice, port, row, title } from "./kit.js";
+import { editView, importView, openImport, ordersView } from "./orders.js";
 
 // ---------- 文字格式 ----------
-const hm = (s) => s.slice(11, 16);
-const day = (s) => `${+s.slice(5, 7)} 月 ${+s.slice(8, 10)} 日`;
-const money = (n) => `NT$${n.toLocaleString("en-US")}`;
 const span = (m) => [m >= 60 && `${Math.floor(m / 60)} 小時`, m % 60 && `${m % 60} 分`].filter(Boolean).join(" ");
 const late = (m) => (m === 0 ? "準時抵達" : m < 0 ? `早到 ${span(-m)}` : `晚到 ${span(m)}`);
-const PORT = { TPE: "桃園", TSA: "松山", NRT: "成田", HND: "羽田", KIX: "關西", ITM: "伊丹", KHH: "高雄", FUK: "福岡", OKA: "那霸", CTS: "札幌", ICN: "仁川", HKG: "香港" };
-const port = (c) => PORT[c] || c;
 const SOURCE = { sim: "模擬航空公司", airline: "航空公司", airport: "機場", tdx: "TDX", schedule: "班表" };
-
-// ---------- 小元件 ----------
-const btn = (text, onclick, style = "tinted", more = {}) => el("button", { type: "button", class: `btn ${style}`, disabled: S.busy, onclick, ...more }, text);
-const title = (t) => el("h2", { tabindex: "-1" }, t);
-const notice = (t, kind = "", ic = "info") => el("div", { class: `notice ${kind}`, "data-key": `n-${t}` }, icon(ic), el("p", {}, t));
-const row = (label, hint, onclick, goes = false) => el("button", { type: "button", class: "row", disabled: S.busy, onclick },
-  el("span", {}, label, hint && el("small", {}, hint)), goes && chevron());   // 箭頭只給「會前往別處」的列
-const chevron = () => { const i = icon("chevron"); i.classList.add("chevron"); return i; };
-const disclose = (key, label, ...body) => el("details", { class: "group", "data-key": key }, el("summary", {}, el("span", {}, label), chevron()), el("div", {}, body));
 
 export const tools = () => [
   S.view !== "login" && S.trip && btn("通知", openSheet("notify"), "plain", { "data-key": "notify" }),
-  S.cfg.demo && ["awaiting_choice", "no_option"].includes(S.case?.status) && S.view !== "import" && btn("模擬狀況", openSheet("sim"), "plain", { "data-key": "sim" }),
+  S.cfg.demo && ["awaiting_choice", "no_option"].includes(S.case?.status) && S.view !== "import" && !S.edit && btn("模擬狀況", openSheet("sim"), "plain", { "data-key": "sim" }),
   S.cfg.demo && btn("重新開始", restart, "plain", { "data-key": "restart", disabled: false }),
 ];
 
 const changed = () => { const n = option()?.plan.changes.length; return n ? `行程，${n} 項變動` : "行程"; };
-export const tabs = () => [["act", "處理"], ["trip", changed()]].map(([k, t]) =>
-  el("button", { type: "button", "aria-pressed": String(S.tab === k), onclick: set({ tab: k }) }, t));
+export const tabs = () => [["act", "處理"], ["trip", changed()], ["orders", "訂單"], ["chat", "助理"]].map(([k, t]) =>
+  el("button", { type: "button", class: `tab-${k}`, "aria-pressed": String(S.tab === k), onclick: k === "chat" ? act(openChat) : set({ tab: k, error: "", info: "" }) }, t));
 
 // ---------- 行程時間軸 ----------
 const LIVE = ["planning", "awaiting_choice", "no_option", "failed", "expired", "superseded"];
@@ -61,8 +50,6 @@ function stopRow(b, x, o) {
 }
 
 export function tripView() {
-  if (S.view === "import") return [el("div", { class: "stack" }, title("匯入你的行程"),
-    el("p", { class: "secondary" }, "貼上信件後會整理成草稿。你逐筆確認過，才會建立行程並開始監控。"))];
   if (!S.trip) return [];
   const o = option(), ch = Object.fromEntries((o?.plan.changes || []).map((x) => [x.booking_id, x])), bs = S.trip.bookings;
   const days = [...new Set(bs.map((b) => b.start.slice(0, 10)))];
@@ -115,7 +102,7 @@ const confirmText = () => { const o = option(); return o?.own ? "續搭原班機
 
 export function bar() {
   const o = option();
-  if (S.view === "import" || S.case?.status !== "awaiting_choice" || !o) return [];
+  if (S.view === "import" || S.edit || !["act", "trip"].includes(S.tab) || S.case?.status !== "awaiting_choice" || !o) return [];
   return [el("div", { class: "small num" }, el("strong", {}, `${hm(o.dep)} → ${hm(o.arr)}`), el("span", { class: "secondary" }, `多付 ${money(o.plan.extra_cost)}`)),
     btn(confirmText(), confirmPick, "prominent")];
 }
@@ -209,61 +196,22 @@ function others() {
     el("div", { class: "group" }, o.map((c) => row(`${c.code}，${port(c.origin)} → ${port(c.dest)}`, hint[c.status], switchCase(c.id), true))));
 }
 
-// ---------- 匯入 ----------
-const SAMPLE = () => {
-  const d = (n) => new Date(Date.now() + n * 864e5 + 288e5).toISOString().slice(0, 10);
-  return `航班 BR 198\n${d(5)} 08:50 台北 TPE 出發\n${d(5)} 13:15 東京 NRT 抵達\n票價 NT$24,800\n\n上野 櫻花旅館\n入住 ${d(5)} 16:00\n退房 ${d(7)} 11:00\nNT$9,000\n\n鳥心 串燒餐廳 訂位確認\n${d(5)} 19:00\n\n航班 BR 197\n${d(7)} 14:15 東京 NRT 出發\n${d(7)} 17:05 台北 TPE 抵達\n票價 NT$24,800`;
-};
-const when = (s) => `${day(s)} ${hm(s)}`;
-
-function draftRow(b) {
-  const flight = b.kind === "flight";
-  return el("div", { class: "draft", "data-key": b.key },
-    el("div", { class: "draft-head" }, el("div", {}, el("strong", {}, flight ? `${b.flight_code}，${port(b.origin)} → ${port(b.dest)}` : b.title),
-      el("p", { class: "small secondary num" }, `${when(b.start)} 到 ${when(b.end)}${b.cost ? `，${money(b.cost)}` : ""}`)),
-      btn("移除", () => { S.draft.bookings = S.draft.bookings.filter((x) => x !== b); draw(); }, "plain", { "aria-label": `移除 ${b.title}` })),
-    b.issues.length > 0 && el("ul", { class: "warnings" }, b.issues.map((x) => el("li", {}, icon("warn"), x))),
-    !flight && el("div", { class: "pair" },
-      el("label", { class: "stackd" }, "最多可延後（小時）", el("input", { class: "field num", type: "number", inputmode: "decimal", min: "0", max: "24", step: "0.5", value: String(b.flex), oninput: (e) => { b.flex = Math.min(24, Math.max(0, +e.target.value || 0)); } })),
-      el("label", { class: "stackd" }, "重要程度", el("select", { class: "field", onchange: (e) => { b.priority = +e.target.value; } },
-        [[1, "可以放棄"], [3, "普通"], [5, "一定要保住"]].map(([v, t]) => el("option", { value: String(v), selected: v === b.priority }, t))))));
-}
-
-function importView() {
-  const back = btn("取消", act(async () => Object.assign(S, { view: S.cfg.demo ? "home" : "mine", draft: null })), "plain");
-  if (!S.draft) return [el("div", { class: "stack", "data-key": "paste" }, title("貼上訂位確認信"),
-    el("p", { class: "secondary", id: "mail-hint" }, "可以一次貼多封，中間空一行。請先刪掉信用卡號和護照號碼。")),
-  el("textarea", { class: "field tall", "data-key": "mail", "aria-label": "訂位確認信內容", "aria-describedby": "mail-hint", placeholder: "航班 BR 198\n2027-03-05 08:50 台北 TPE 出發…", oninput: (e) => { S.mail = e.target.value; }, value: S.mail }),
-  el("div", { class: "buttons", "data-key": "paste-b" }, btn("整理成草稿", act(async () => { if (!S.mail.trim()) throw Error("請先貼上信件內容，或使用範例信件"); await parseMail(); }), "prominent"),
-    btn("使用範例信件", act(async () => { S.mail = SAMPLE(); })), back)];
-  const d = S.draft;
-  return [el("div", { class: "stack", "data-key": "confirm" }, title(d.bookings.length ? "請確認這些預訂" : "沒有整理出任何預訂"),
-    el("p", { class: "secondary" }, d.bookings.length ? "告訴系統哪些可以延後、哪些一定要保住，重排時會照著取捨。" : "請確認信中有寫出日期、時間和機場代碼。")),
-  d.rejected.length > 0 && el("div", { class: "notice warn", "data-key": "rejected" }, icon("warn"), el("div", {}, el("p", {}, "這些沒有採用，請對照原信："), el("ul", {}, d.rejected.map((x) => el("li", {}, x))))),
-  d.bookings.length > 0 && el("div", { class: "group", "data-key": "drafts" }, d.bookings.map(draftRow)),
-  d.bookings.length > 0 && el("div", { class: "group pad", "data-key": "party" }, el("label", { class: "stackd" }, "同行人數", el("input", { class: "field num", type: "number", inputmode: "numeric", min: "1", max: "9", value: String(S.party), oninput: (e) => { S.party = Math.min(9, Math.max(1, Math.round(+e.target.value) || 1)); } })),
-    el("label", { class: "stackd" }, "全體最多願意加價（NT$）", el("input", { class: "field num", type: "number", inputmode: "numeric", min: "0", step: "500", value: String(S.prefs.max_extra_cost), oninput: (e) => { S.prefs.max_extra_cost = Math.max(0, Math.round(+e.target.value) || 0); } })),
-    el("label", { class: "check" }, el("input", { type: "checkbox", checked: S.prefs.needs_checked_bag, onchange: (e) => { S.prefs.needs_checked_bag = e.target.checked; } }), "需要託運行李"),
-    el("label", { class: "stackd" }, "其他需求（選填）", el("textarea", { class: "field", maxlength: "500", placeholder: "例如：同行有長輩，希望不要太晚到", oninput: (e) => { S.note = e.target.value; }, value: S.note }))),
-  el("div", { class: "buttons", "data-key": "confirm-b" }, d.bookings.length > 0 && btn("建立行程並監控", act(createTrip), "prominent"), btn("重新貼上", set({ draft: null })), back)];
-}
-
 // ---------- 主面板 ----------
 function home() {
-  const f = S.trip.bookings.filter((b) => b.flight_ids.length), out = f[0], back = f.length > 1 ? f.at(-1) : null;
-  if (!S.cfg.demo) return [el("div", { class: "stack", "data-key": "home" }, title("目前一切正常"), el("p", { class: "secondary" }, `正在監控 ${f.length} 班飛機。${S.contacts.length ? "一有異動就會通知你。" : "請先設定通知，出狀況時才不會錯過。"}`)),
+  const f = S.trip.bookings.filter((b) => b.flight_ids.length), out = f[0], back = f.length > 1 ? f.at(-1) : null, seen = f.length - S.unwatched.length;
+  const add = el("div", { class: "group", "data-key": "own" }, row("加入訂單", "機票、火車、巴士、住宿、門票，可上傳檔案或貼上信件", openImport, true), row("問行程助理", "查訂單編號、航班狀態、天氣和匯率", act(openChat), true));
+  if (!S.cfg.demo) return [el("div", { class: "stack", "data-key": "home" }, title("目前一切正常"), el("p", { class: "secondary" }, !f.length ? "這趟行程沒有機票，只整理訂單，不會監控航班。" : `正在監控 ${seen} 班飛機。${S.unwatched.length ? `另外 ${S.unwatched.length} 班的出發機場沒有資料來源，無法自動監控。` : ""}${S.contacts.length ? "一有異動就會通知你。" : "請先設定通知，出狀況時才不會錯過。"}`)),
     !S.contacts.length && el("div", { "data-key": "ask" }, btn("設定通知", openSheet("notify"), "prominent")),
-    el("div", { class: "group", "data-key": "own" }, row("匯入另一趟行程", "會取代目前顯示的行程", set({ view: "import", error: "", info: "" }), true))];
+    add];
   const ev = (b, status, delay_min = 0) => act(() => sendEvent({ booking_id: b.id, status, delay_min }));
   return [
-    el("div", { class: "stack", "data-key": "home" }, title("目前一切正常"), el("p", { class: "secondary" }, `正在監控 ${f.length} 班飛機。一有異動，就會重新安排後面的行程。`)),
-    el("div", { class: "stack", "data-key": "sims" }, el("p", { class: "group-title" }, "模擬一個意外"), el("div", { class: "group" },
+    el("div", { class: "stack", "data-key": "home" }, title("目前一切正常"), el("p", { class: "secondary" }, f.length ? `正在監控 ${f.length} 班飛機。一有異動，就會重新安排後面的行程。` : "這趟行程沒有機票，只整理訂單，不會監控航班。")),
+    add,
+    out && el("div", { class: "stack", "data-key": "sims" }, el("p", { class: "group-title" }, "模擬一個意外"), el("div", { class: "group" },
       row("去程取消", out.title, ev(out, "cancelled")),
       row("去程延誤 1 小時", out.title, ev(out, "delayed", 60)),
       row("去程延誤 4 小時", out.title, ev(out, "delayed", 240)),
       back && row("回程取消", back.title, ev(back, "cancelled")))),
-    S.view === "home" && el("div", { class: "stack", "data-key": "own" }, el("p", { class: "group-title" }, "換成你的行程"), el("div", { class: "group" },
-      row("匯入訂位確認信", "整理成行程並開始監控，替代航班為模擬資料", set({ view: "import", error: "", info: "" }), true))),
     S.view === "home" && disclose("note", "旅行備註",
       el("textarea", { class: "field", "aria-label": "旅行備註", maxlength: "500", placeholder: "例如：同行有長輩，希望不要太晚到", oninput: (e) => { S.note = e.target.value; }, value: S.note }),
       el("p", { class: "footnote" }, S.cfg.ai ? "AI 會參考備註來推薦方案。" : "目前使用模擬模型，不會讀取備註。"),
@@ -278,11 +226,6 @@ const ENDED = {
   resolved: ["航班恢復正常", "時間和原本一樣，行程不需要改動。", false],
   needs_review: ["請先向航空公司確認", "訂位送出後沒有收到結果，可能已經訂成功。為了避免重複訂位，系統不會自動重送。", false],
 };
-
-const copyButton = (label, text, cls) => btn(label, async (e) => {
-  const t = e.currentTarget;
-  try { await navigator.clipboard.writeText(text); t.textContent = "已複製"; } catch { t.textContent = "無法複製，請手動選取"; }
-}, cls);
 
 function message(m) {
   const b = copyButton("複製訊息", m.text);
@@ -326,10 +269,13 @@ export function side() {
   const c = S.case, top = [
     !S.linked && c && notice("即時連線中斷，正在重新連線。畫面上的資料可能不是最新的。", "warn", "warn"),
     S.error && notice(S.error, "bad", "warn"), S.info && notice(S.info),
-    c?.notice && S.view !== "import" && c.status !== "done" && notice(c.notice, "warn", "warn")];
+    c?.notice && S.view !== "import" && !S.edit && S.tab === "act" && c.status !== "done" && notice(c.notice, "warn", "warn")];
   if (S.view === "login") return [...top, ...loginView()];
+  if (S.edit) return [...top, ...editView()];
   if (S.view === "import") return [...top, ...importView()];
-  if (!S.trip && !S.cfg.demo && !S.busy) return [...top, el("div", { class: "stack" }, title("還沒有行程"), el("p", { class: "secondary" }, "貼上訂位確認信，就會開始監控你的班機。")), el("div", {}, btn("匯入訂位確認信", set({ view: "import", error: "", info: "" }), "prominent"))];
+  if (!S.trip && !S.cfg.demo && !S.busy) return [...top, el("div", { class: "stack" }, title("還沒有行程"), el("p", { class: "secondary" }, "加入機票、住宿、車票或門票，就會整理成行程並監控班機。")), el("div", {}, btn("加入訂單", openImport, "prominent"))];
   if (!S.trip) return [...top, S.error ? el("div", {}, btn("再試一次", restart, "prominent")) : el("div", { class: "group pad" }, el("div", { class: "progress" }, el("span", { class: "spinner" }), el("p", {}, S.cfg.demo ? "正在準備示範行程" : "正在載入行程")))];
+  if (S.tab === "orders") return [...top, ...ordersView()];
+  if (S.tab === "chat") return [...top, ...chatView()];
   return [...top, ...(c ? [...caseView(c), others(), howItWorks(c)] : home())];
 }

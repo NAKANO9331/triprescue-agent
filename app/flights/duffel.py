@@ -12,8 +12,9 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from .. import config
+from ..planning import airports
 from ..planning.domain import Leg
-from ..planning.ground import UTC, group, tz
+from ..planning.ground import group
 from .airline import ProviderTimeout, SourceDown
 
 
@@ -87,15 +88,15 @@ def to_leg(o: dict, party: int) -> Leg | None:
         (sl,), exp = o["slices"], o["expires_at"]
         (g,) = sl["segments"]
         a, b = g["origin"]["iata_code"], g["destination"]["iata_code"]
-        if a not in UTC or b not in UTC:
+        if not (airports.known(a) and airports.known(b)):
             return None
         rate = config.FX_TWD.get(o["total_currency"])          # 沒設定匯率就是票價未知，不會列入候選
         bags = [x.get("baggages") for x in g.get("passengers", [])]
         checked = None if not bags or None in bags else min(sum(y["quantity"] for y in x if y["type"] == "checked") for x in bags)
         datetime.fromisoformat(exp.replace("Z", "+00:00"))
         return Leg(id=f"offer:{o['id']}", code=f"{g['marketing_carrier']['iata_code']} {g['marketing_carrier_flight_number']}",
-                   origin=a, dest=b, dep=datetime.fromisoformat(g["departing_at"]).replace(tzinfo=tz(a)),
-                   arr=datetime.fromisoformat(g["arriving_at"]).replace(tzinfo=tz(b)),
+                   origin=a, dest=b, dep=airports.localize(datetime.fromisoformat(g["departing_at"]), airports.zone(a)),
+                   arr=airports.localize(datetime.fromisoformat(g["arriving_at"]), airports.zone(b)),
                    fare_diff=None if rate is None else math.ceil(float(o["total_amount"]) * rate / party),
                    seats_left=party,                           # 這個報價就是依這個人數查的
                    bag_kg=None if checked is None else (1 if checked else 0),   # 只知道有沒有，不知道幾公斤

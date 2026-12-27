@@ -13,6 +13,15 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "airportsdata"
+version = "20261207"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/bf/79a20d7d22634dec93853ba4b233bcaad67fa0da5fff637130d304d16d84/airportsdata-20261207.tar.gz", hash = "sha256:90863fb60d125909514e80f5de9cf4a272cc37d0355482ff5cf2a3937761a328", size = 950797, upload-time = "2026-12-07T11:02:55.053Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/ce/0efd4c10a53d90dacc6d21dd5cdf04fecfeb99c2005ca8321198aee87705/airportsdata-20261207-py3-none-any.whl", hash = "sha256:8cae9fd49850c14f905928b4ecfa66cf56e846ecedc4060ff7ca9edab8a530a9", size = 938155, upload-time = "2026-12-07T11:02:53.544Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -1481,6 +1490,15 @@ crypto = [
 ]
 
 [[package]]
+name = "pypdf"
+version = "7.4.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/eb/29d0fc2724ebf0d78be78e6d3f48b2eb3bb44440136b666a0becc2ce99b9/pypdf-7.4.2.tar.gz", hash = "sha256:f1051628b0743fbbb547b7d2a2cfac8a66dafd038605502b8a0f5fd815ce9f59", size = 7301874, upload-time = "2026-12-19T09:25:11.256Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl", hash = "sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7", size = 441183, upload-time = "2026-12-19T09:25:08.781Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1943,6 +1961,7 @@ name = "triprescue-agent"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "airportsdata" },
     { name = "asyncpg" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -1954,7 +1973,10 @@ dependencies = [
     { name = "opentelemetry-sdk" },
     { name = "prometheus-client" },
     { name = "pydantic" },
+    { name = "pypdf" },
+    { name = "python-multipart" },
     { name = "redis" },
+    { name = "tzdata" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1978,6 +2000,7 @@ ui = [
 
 [package.metadata]
 requires-dist = [
+    { name = "airportsdata", specifier = ">=20261207" },
     { name = "asyncpg", specifier = ">=0.32" },
     { name = "fastapi", specifier = ">=0.168" },
     { name = "httpx", specifier = ">=0.29" },
@@ -1991,7 +2014,10 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.46" },
     { name = "prometheus-client", specifier = ">=0.27" },
     { name = "pydantic", specifier = ">=2.13" },
+    { name = "pypdf", specifier = ">=7.4" },
+    { name = "python-multipart", specifier = ">=0.0.37" },
     { name = "redis", specifier = ">=8.2" },
+    { name = "tzdata", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
 provides-extras = ["google", "ollama"]
@@ -2032,6 +2058,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz", hash = "sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7", size = 81194, upload-time = "2026-11-04T14:13:23.774Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl", hash = "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39", size = 14874, upload-time = "2026-11-04T14:13:22.616Z" },
+]
+
+[[package]]
+name = "tzdata"
+version = "2026.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
 ]
 
 [[package]]

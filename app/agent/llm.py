@@ -5,14 +5,11 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import random
 import time
-from typing import Any
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage, BaseMessage
 
 from .. import config
 from ..infra import telemetry
@@ -101,50 +98,8 @@ class LLM:
         raise LLMError(err)
 
 
-class SimulatedChat(BaseChatModel):
-    """不花錢的模擬模型：介面與真實模型相同，策略是固定規則。
-
-    只用來測系統行為與壓測，不能用它的結果宣稱模型品質。
-    """
-    latency_ms: int = 300
-    fail_rate: float = 0
-    bound: tuple[str, ...] = ()
-
-    @property
-    def _llm_type(self) -> str:
-        return "simulated"
-
-    def bind_tools(self, tools, **_: Any):
-        return self.model_copy(update={"bound": tuple(t.name for t in tools)})
-
-    def _generate(self, *a, **k) -> ChatResult:
-        raise NotImplementedError("只支援非同步呼叫")
-
-    async def _agenerate(self, messages: list[BaseMessage], stop=None, run_manager=None, **_: Any) -> ChatResult:
-        await asyncio.sleep(self.latency_ms / 1000 * random.uniform(.6, 1.6))
-        if random.random() < self.fail_rate:
-            raise LLMError("模擬故障")
-        calls = [{"name": n, "args": a, "id": f"call_{len(messages)}_{i}"} for i, (n, a) in enumerate(self._decide(messages))]
-        m = AIMessage(content="", tool_calls=calls, usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 0})
-        return ChatResult(generations=[ChatGeneration(message=m)])
-
-    def _decide(self, messages: list[BaseMessage]) -> list[tuple[str, dict]]:
-        if "save_bookings" in self.bound:
-            from .importer import rule_parse
-            return [("save_bookings", {"bookings": rule_parse(messages[-1].content)})]
-        seen = [json.loads(m.content) for m in messages if isinstance(m, ToolMessage) and m.status != "error"]
-        flights = next((s["flights"] for s in seen if "flights" in s), None)
-        sims = [s for s in seen if "feasible" in s]
-        if flights is None:
-            return [("search_flights", {})]
-        if not sims:
-            return [("simulate_plan", {"flight_id": f["flight_id"]}) for f in flights]
-        good = sorted((s for s in sims if s["feasible"]), key=lambda s: s["score"])[:3]
-        reason = lambda s: "主要行程幾乎都保得住，只需要調整幾個時間" if s["dropped_count"] <= 1 else "會放棄部分活動，換取較低的額外花費"
-        return [("submit_options", {"options": [{"flight_id": s["flight_id"], "reason": reason(s)} for s in good]})]
-
-
 def simulated(bus: Bus | None = None, latency_ms: int | None = None, fail_rate: float | None = None) -> LLM:
+    from .simulated import SimulatedChat
     return LLM(SimulatedChat(latency_ms=config.MOCK_LATENCY_MS if latency_ms is None else latency_ms,
                              fail_rate=config.MOCK_FAIL_RATE if fail_rate is None else fail_rate), "mock", bus)
 

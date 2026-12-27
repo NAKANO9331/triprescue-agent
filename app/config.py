@@ -23,6 +23,8 @@ AGENT_DEADLINE_S = _i("AGENT_DEADLINE_S", 60)
 MOCK_LATENCY_MS = _i("MOCK_LATENCY_MS", 300)
 MOCK_FAIL_RATE = float(os.getenv("MOCK_FAIL_RATE", "0"))
 
+CHAT_DEADLINE_S = _i("CHAT_DEADLINE_S", 40)          # 行程助理回答一個問題的時限
+
 # 任務
 WORKER_CONCURRENCY = _i("WORKER_CONCURRENCY", 32)
 WORKER_ROLE = os.getenv("WORKER_ROLE", "all")     # all | core（不碰 AI 任務）| agent（只做 AI 任務）
@@ -36,7 +38,7 @@ SOURCES = [s for s in os.getenv("SOURCES", "").split(",") if s]   # tdx、taoyua
 POLL_AIRPORTS = os.getenv("POLL_AIRPORTS", "TPE,TSA,KHH").split(",")
 TDX_CLIENT_ID = os.getenv("TDX_CLIENT_ID", "")
 TDX_CLIENT_SECRET = os.getenv("TDX_CLIENT_SECRET", "")
-TAOYUAN_CSV_URL = os.getenv("TAOYUAN_CSV_URL", "")
+TAOYUAN_CSV_URL = os.getenv("TAOYUAN_CSV_URL") or "https://odp.taoyuan-airport.com/dataset/2023081816?format=csv"
 DUFFEL_TOKEN = os.getenv("DUFFEL_TOKEN", "")
 
 # 模擬航空公司的故障率（展示與測試用）
