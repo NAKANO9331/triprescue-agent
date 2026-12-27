@@ -1,20 +1,31 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-horizontal-dark.svg">
-  <img src=".github/assets/logo-horizontal.svg" alt="TripRescue 旅行出包救援" height="88">
+  <img src=".github/assets/logo-horizontal.svg" alt="TripRescue" height="88">
 </picture>
 
 [![ci](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml)
 
-班機取消時，自動找出受影響的巴士、旅館與門票，提出最多三個改搭方案，並在使用者確認後完成訂位與行程更新。
+把散落各處的訂單整理成一份行程，並在班機取消時提出改搭方案、於使用者確認後完成訂位與行程更新。
 
 ![選擇方案](.github/assets/options.png)
+
+## 功能
+
+- **訂單整理**：匯入機票、住宿、火車、巴士、門票、餐廳的確認信（貼上文字，或 `.eml`、`.ics`、`.pdf`、`.html`），確認後依類別歸檔，可編輯與匯出行事曆。
+- **行程檢查**：時間重疊、銜接過短、缺少住宿、免費取消期限將至。
+- **行程助理**：以工具查詢訂單、花費、航班狀態、改搭方案、天氣與匯率，並列出查了什麼。
+- **班機異動處理**：找出受影響的後續訂單，提出最多三個方案，處理訂位、補償與通知。
+
+![訂單整理](.github/assets/orders.png)
 
 ## 技術
 
 | 領域 | 採用 | 用途 |
 |---|---|---|
 | Agent | LangGraph、LangChain | 工具呼叫流程；以環境變數切換模型供應商 |
-| 協定 | MCP | 供 AI 助理查詢行程與方案，唯讀 |
+| 協定 | MCP | 供外部 AI 助理查詢訂單、行程檢查與方案，唯讀 |
+| 訂單解析 | schema.org JSON-LD、iCalendar、pypdf | 結構化資料優先，其次規則，最後才用模型 |
+| 即時資料 | 桃園機場、Open-Meteo、ExchangeRate-API | 航班、天氣、匯率，不需金鑰；另可接 TDX、Duffel |
 | 後端 | Python 3.13、FastAPI、Pydantic | API、SSE 即時更新、資料驗證 |
 | 資料與任務 | PostgreSQL 16 | 業務資料，以及具租約與步驟紀錄的任務佇列 |
 | 限流與推送 | Redis 7 | 全域模型額度、跨行程通知 |
@@ -27,13 +38,16 @@
 flowchart LR
   F[航班事件<br/>webhook／輪詢] --> P[(PostgreSQL<br/>資料＋任務佇列)]
   U[使用者] <-->|HTTP／SSE| B[FastAPI] <--> P
-  M[AI 助理] -->|MCP 唯讀| B
+  M[外部 AI 助理] -->|MCP 唯讀| B
+  B -->|行程助理| L
+  B --> X[天氣、匯率]
   P --> W[core worker<br/>規劃、訂位、通知] -->|冪等鍵、補償| O[航空公司]
   P --> G[agent worker<br/>LangGraph] --> L[LLM]
   W & G --> R[(Redis)] --> B
 ```
 
 - **模型只做取捨。** 時間、金額與可行性由規劃器計算，再經獨立驗證器檢查；agent 沒有訂位工具。
+- **回答要有依據。** 模型擷取的欄位須附原文；助理回答中的數字與編號若不在工具結果內，改回傳查到的原始資料。
 - **模型不在等待路徑上。** 規則引擎先給出方案，模型在背景調整順序；模型失效時功能不中斷。
 - **故障可恢復。** worker 中止後，任務由其他 worker 從已完成的步驟接續。
 - **不重複訂位。** 以冪等鍵、條件式更新與資料庫約束保證；結果不明時不自動重送。
@@ -44,7 +58,9 @@ flowchart LR
 docker compose -f deploy/compose.yml up --build    # http://localhost:8000
 ```
 
-預設使用模擬航班與模擬模型，不需要金鑰。接真實服務時，將 `deploy/.env.example` 複製為 `deploy/.env` 並填入設定，例如 `LLM_MODEL=openai:<模型名稱>`。
+預設使用示範行程與模擬模型，不需要金鑰；天氣、匯率與桃園機場航班為公開資料，需要網路。模擬模型只聽得懂常見問法，完整對話請設定真實模型。
+
+接真實服務時，將 `deploy/.env.example` 複製為 `deploy/.env` 並填入設定，例如 `LLM_MODEL=openai:<模型名稱>`；自架模型（Ollama、vLLM）另設 `LLM_BASE_URL`。
 
 MCP 端點為 `/mcp/`，以畫面「通知」中取得的唯讀權杖連線。
 
@@ -67,9 +83,9 @@ uv run uvicorn app.api:app --port 8000
 
 | 情境 | 全部取得方案 | 確認到訂妥 P50 / P95 |
 |---|---|---|
-| 1000 組同時重排 | 5.6 秒 | 111 / 649 ms |
-| 1000 組，終止一個 worker，10% 請求與 10% 回應遺失 | 17.2 秒 | 255 / 1844 ms |
-| 3000 組同時重排 | 19.5 秒 | 132 / 771 ms |
+| 1000 組同時重排 | 5.0 秒 | 90 / 407 ms |
+| 1000 組，終止一個 worker，10% 請求與 10% 回應遺失 | 17.7 秒 | 190 / 1671 ms |
+| 3000 組同時重排 | 16.4 秒 | 119 / 579 ms |
 
 三種情境皆無超賣、重複案件或孤兒訂位。重現方式：
 
@@ -91,7 +107,9 @@ uv run python -m benchmarks.storm --trips 3000 --concurrency 128 --rpm 50
 
 ```
 app/
-  agent/       LangGraph 流程、工具、模型閘道、MCP server
+  agent/       LangGraph 流程、行程助理、模型閘道、MCP server
+  orders/      訂單解析、歸檔、行程檢查、行事曆
+  live/        天氣、匯率
   planning/    行程依賴、規劃器、驗證器
   flights/     航班來源、事件合併、訂位介面
   infra/       任務引擎、資料庫、限流、追蹤
@@ -104,8 +122,11 @@ tests/         單元、整合與畫面測試
 
 ## 限制
 
-- 真實模型、TDX、桃園機場、Duffel 與 LINE 僅以假伺服器驗證，尚未以真實金鑰連線。
+- 真實模型、TDX、桃園機場、Duffel 與 LINE 僅以假伺服器驗證；天氣與匯率僅核對過實際回應格式。
+- 不支援圖片與掃描檔；確認信須自行上傳，不會讀取信箱。
+- 航班監控以臺灣出發為主，其他機場的航班只歸檔、不監控。
 - 訂位僅支援 Duffel 測試模式，沒有付款與退票流程。
 - 機場接送的時刻與價格為模擬資料，僅涵蓋成田、羽田至淺草。
 
+天氣資料來自 [Open-Meteo](https://open-meteo.com/)（CC BY 4.0），匯率來自 [ExchangeRate-API](https://www.exchangerate-api.com)。
 前端樣式的第三方授權見 [THIRD_PARTY_LICENSE](app/static/THIRD_PARTY_LICENSE.txt)。
