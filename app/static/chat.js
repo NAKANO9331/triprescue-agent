@@ -17,8 +17,7 @@ function bubble(m) {
 
 export function chatView() {
   const c = S.chat, send = () => askAssistant(c.text);
-  return [el("div", { class: "stack", "data-key": "chat-head" }, title("行程助理"),
-    el("p", { class: "secondary" }, S.cfg.ai ? "用一般的說法提問。答案都來自你的訂單和即時查詢，它不能替你訂位或改行程。" : "可以問訂單、航班、天氣、匯率。目前沒有接上真正的 AI，只聽得懂常見的問法；查到的資料不受影響。")),
+  return [el("div", { class: "stack", "data-key": "chat-head" }, title("行程助理")),
   c.messages.length > 0 && el("ol", { class: "chat", "data-key": "log" }, c.messages.map(bubble),
     c.steps && el("li", { class: "answer", "data-key": "wait" }, el("div", { class: "progress" }, el("span", { class: "spinner" }), el("p", { class: "small secondary" }, c.steps.length ? `已${c.steps.at(-1).label}，正在整理答案` : "正在查詢")))),
   !c.messages.length && el("div", { class: "buttons", "data-key": "ideas" }, IDEAS.map((t) => btn(t, () => askAssistant(t), "tinted small-btn"))),

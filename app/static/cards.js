@@ -1,8 +1,7 @@
-// 視覺重點：行程摘要、登機證與功能磚。
+// 視覺重點：行程摘要、登機證與快捷磚。
 import { S, option, set } from "./app.js";
 import { drawing, el, icon } from "./dom.js";
-import { chip, day, hm, money, port } from "./kit.js";
-import { KINDS } from "./orders.js";
+import { day, hm, money, port } from "./kit.js";
 
 const stat = (label, value) => el("div", { class: "stat" }, el("dt", {}, label), el("dd", { class: "num" }, value));
 
@@ -22,8 +21,6 @@ export function heroView() {
           n.lost > 0 && el("span", { class: "count lost" }, `${n.lost} 項放棄`),
           el("span", { class: "count" }, `${bs.length - n.move - n.lost - 1} 項不變`))),
       el("dl", { class: "stats" }, stat("天數", `${nights}`), stat("總花費", money(bs.reduce((s, b) => s + b.cost, 0))), stat("監控航班", `${flights - S.unwatched.length}`))),
-    el("ul", { class: "kinds" }, KINDS.map(([k, name]) => [k, name, bs.filter((b) => b.kind === k).length]).filter(([, , c]) => c).map(([k, name, c]) =>
-      el("li", { class: `k-${k}` }, chip(k), el("span", {}, el("strong", { class: "num" }, String(c)), el("small", {}, name))))),
   ];
 }
 
@@ -40,5 +37,4 @@ export function ticket(b) {
       el("button", { type: "button", class: "round", "aria-label": "查看所有訂單", onclick: set({ tab: "orders", error: "", info: "" }) }, icon("arrow"))));
 }
 
-export const tile = (ic, tone, label, hint, onclick) => el("button", { type: "button", class: "tile", disabled: S.busy, onclick },
-  el("span", { class: `chip ${tone}` }, icon(ic)), el("span", { class: "tile-text" }, el("strong", {}, label), el("small", {}, hint)));
+export const tile = (ic, label, onclick, main = false) => el("button", { type: "button", class: `tile${main ? " main" : ""}`, disabled: S.busy, onclick }, el("span", { class: "chip" }, icon(ic)), el("strong", {}, label));

@@ -56,5 +56,5 @@ def check_trip(trip: Trip, now: datetime | None = None) -> list[dict]:
             add("warn", "免費取消快到期", f"「{b.title}」可免費取消到 {hm(b.cancel_by)}", b)
     bare = [b for b in trip.bookings if not b.ref and b.kind in ("flight", "train", "bus", "hotel", "activity")]
     if bare:
-        add("info", "缺少訂單編號", f"{len(bare)} 筆訂單沒有編號，出狀況時較難查詢", *bare)
+        add("info", "缺少訂單編號", f"{len(bare)} 筆訂單沒有編號", *bare)
     return sorted(out, key=lambda x: ("bad", "warn", "info").index(x["level"]))

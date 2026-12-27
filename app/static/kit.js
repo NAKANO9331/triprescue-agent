@@ -11,7 +11,7 @@ export const port = (c) => PORT[c] || c;
 
 
 // ---------- 小元件 ----------
-export const chip = (kind) => el("span", { class: `chip k-${kind}` }, icon(kind));
+export const chip = (kind) => el("span", { class: "chip" }, icon(kind));
 export const btn = (text, onclick, style = "tinted", more = {}) => el("button", { type: "button", class: `btn ${style}`, disabled: S.busy, onclick, ...more }, text);
 export const title = (t) => el("h2", { tabindex: "-1" }, t);
 export const notice = (t, kind = "", ic = "info") => el("div", { class: `notice ${kind}`, "data-key": `n-${t}` }, icon(ic), el("p", {}, t));
