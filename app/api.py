@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 class SecurityHeaders:
     """純 ASGI 寫法，不會緩衝回應，所以不影響即時串流。"""
     HEADERS = [(k.encode(), v.encode()) for k, v in {
-        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; "
                                    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
         "permissions-policy": "camera=(), microphone=(), geolocation=()",

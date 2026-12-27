@@ -4,24 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f6f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f110b" media="(prefers-color-scheme: dark)">
 <title>TripRescue</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-tab="act">
-<header class="toolbar glass">
-  <h1><img src="/static/icon.svg" alt="" width="28" height="28">TripRescue</h1>
+<header class="toolbar">
+  <h1><img src="/static/icon.svg" alt="" width="32" height="32">TripRescue</h1>
   <div class="actions" id="tools"></div>
 </header>
 <main>
-  <div class="segmented" id="tabs" role="group" aria-label="切換檢視"></div>
+  <section id="hero" class="hero" aria-label="行程摘要" hidden></section>
+  <div class="tabs" id="tabs" role="group" aria-label="切換檢視"></div>
   <div class="columns">
     <section id="trip" aria-label="行程"></section>
     <section id="side" aria-label="處理狀況"></section>
   </div>
 </main>
-<div class="bar glass" id="bar" hidden></div>
+<div class="bar" id="bar" hidden></div>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
 <p class="visually-hidden" role="status" id="live"></p>
 <script type="module" src="/static/app.js"></script>

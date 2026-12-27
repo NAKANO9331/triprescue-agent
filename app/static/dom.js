@@ -11,6 +11,17 @@ const PATHS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chevron: '<path d="m9 5 7 7-7 7"/>',
   warn: '<path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5M12 17h.01"/>',
+  home: '<path d="M4 11 12 4l8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19Z"/><path d="M9.5 20.5V14h5v6.5"/>',
+  route: '<circle cx="6" cy="18.5" r="2.3"/><circle cx="18" cy="5.5" r="2.3"/><path d="M8.3 18.5H15a3.2 3.2 0 0 0 0-6.4H9a3.2 3.2 0 0 1 0-6.5h6.7"/>',
+  chat: '<path d="M20.5 11.5a7.8 7.8 0 0 1-11.3 7L4 20l1.5-4.6a7.8 7.8 0 1 1 15-3.9Z"/><path d="M9 11.5h.01M12.7 11.5h.01M16.4 11.5h.01"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15ZM10 20.5h4"/>',
+  bolt: '<path d="M13 3 5 13.5h6L10 21l9-11h-6.2Z"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.3M20 4.5v4.8h-4.8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.3l3.3 2"/>',
+  cancel: '<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  back: '<path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 5 5V18"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
 };
 
@@ -29,6 +40,15 @@ export function el(tag, attrs = {}, ...kids) {
 export function icon(name) {                       // 只接受上面寫死的圖形，不會碰到外部資料
   const t = document.createElement("template");
   t.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+  return t.content.firstChild;
+}
+
+const DRAWINGS = {
+  arc: '<svg class="arc" viewBox="0 0 160 56" aria-hidden="true"><path class="path" d="M6 48C44 6 116 6 154 48"/><circle cx="6" cy="48" r="4"/><circle cx="154" cy="48" r="4"/><path class="plane" transform="translate(68 4.5)" d="M21.5 12c0 .9-.9 1.5-2.2 1.5h-4.6L10.4 21H8.2l2.2-7.5H6.3L4.6 16H3l1-4-1-4h1.6l1.7 2.5h4.1L8.2 3h2.2l4.3 7.5h4.6c1.3 0 2.2.6 2.2 1.5Z"/></svg>',
+};
+export function drawing(name) {
+  const t = document.createElement("template");
+  t.innerHTML = DRAWINGS[name];
   return t.content.firstChild;
 }
 

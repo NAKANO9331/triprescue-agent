@@ -1,5 +1,6 @@
 // 所有畫面片段。只讀狀態、回傳節點，不直接呼叫後端。
 import { S, act, begin, closeSheet, confirmPick, draw, inject, openSheet, option, removeContact, replan, restart, sendCode, sendEvent, set, settle, openChat, signOutEverywhere, startLine, startMcp, switchCase, verifyCode } from "./app.js";
+import { ticket, tile } from "./cards.js";
 import { chatView } from "./chat.js";
 import { el, icon } from "./dom.js";
 import { btn, copyButton, day, disclose, hm, money, notice, port, row, title } from "./kit.js";
@@ -10,15 +11,19 @@ const span = (m) => [m >= 60 && `${Math.floor(m / 60)} 小時`, m % 60 && `${m %
 const late = (m) => (m === 0 ? "準時抵達" : m < 0 ? `早到 ${span(-m)}` : `晚到 ${span(m)}`);
 const SOURCE = { sim: "模擬航空公司", airline: "航空公司", airport: "機場", tdx: "TDX", schedule: "班表" };
 
+const tool = (key, ic, text, onclick, more = {}) => el("button", { type: "button", class: "tool", "data-key": key, disabled: S.busy, onclick, ...more }, icon(ic), el("span", {}, text));
 export const tools = () => [
-  S.view !== "login" && S.trip && btn("通知", openSheet("notify"), "plain", { "data-key": "notify" }),
-  S.cfg.demo && ["awaiting_choice", "no_option"].includes(S.case?.status) && S.view !== "import" && !S.edit && btn("模擬狀況", openSheet("sim"), "plain", { "data-key": "sim" }),
-  S.cfg.demo && btn("重新開始", restart, "plain", { "data-key": "restart", disabled: false }),
+  S.view !== "login" && S.trip && tool("notify", "bell", "通知", openSheet("notify")),
+  S.cfg.demo && ["awaiting_choice", "no_option"].includes(S.case?.status) && S.view !== "import" && !S.edit && tool("sim", "bolt", "模擬狀況", openSheet("sim")),
+  S.cfg.demo && tool("restart", "refresh", "重新開始", restart, { disabled: false }),
 ];
 
-const changed = () => { const n = option()?.plan.changes.length; return n ? `行程，${n} 項變動` : "行程"; };
-export const tabs = () => [["act", "處理"], ["trip", changed()], ["orders", "訂單"], ["chat", "助理"]].map(([k, t]) =>
-  el("button", { type: "button", class: `tab-${k}`, "aria-pressed": String(S.tab === k), onclick: k === "chat" ? act(openChat) : set({ tab: k, error: "", info: "" }) }, t));
+const TABS = [["act", "home", "處理"], ["trip", "route", "行程"], ["orders", "activity", "訂單"], ["chat", "chat", "助理"]];
+export const tabs = () => TABS.map(([k, ic, t]) => {
+  const n = k === "trip" ? option()?.plan.changes.length : 0;
+  return el("button", { type: "button", class: `tab-${k}`, "aria-pressed": String(S.tab === k), onclick: k === "chat" ? act(openChat) : set({ tab: k, error: "", info: "" }) },
+    el("span", { class: "tab-icon" }, icon(ic), n > 0 && el("span", { class: "pip num", "aria-hidden": "true" }, String(n))), el("span", {}, t, n > 0 && el("span", { class: "visually-hidden" }, `，${n} 項變動`)));
+});
 
 // ---------- 行程時間軸 ----------
 const LIVE = ["planning", "awaiting_choice", "no_option", "failed", "expired", "superseded"];
@@ -45,7 +50,7 @@ function stopRow(b, x, o) {
     el("div", { class: "when num" }, el("span", { class: "now" }, hm(now)),
       moved && now.slice(0, 10) !== b.start.slice(0, 10) && el("small", {}, day(now)),
       moved && el("s", {}, el("span", { class: "visually-hidden" }, "原訂 "), hm(b.start))),
-    el("div", { class: "node" }, icon(b.kind)),
+    el("div", { class: `node k-${b.kind}` }, icon(b.kind)),
     el("div", { class: "what" }, el("p", { class: "title" }, x?.new_title || b.title), el("p", { class: "state" }, state)));
 }
 
@@ -53,16 +58,7 @@ export function tripView() {
   if (!S.trip) return [];
   const o = option(), ch = Object.fromEntries((o?.plan.changes || []).map((x) => [x.booking_id, x])), bs = S.trip.bookings;
   const days = [...new Set(bs.map((b) => b.start.slice(0, 10)))];
-  const n = { move: 0, lost: 0 };
-  for (const x of Object.values(ch)) if (x.action === "drop") n.lost++; else if (x.action !== "replace") n.move++;
   return [
-    el("div", { class: "stack", "data-key": "head" },
-      el("h2", { class: "large-title" }, S.trip.title),
-      el("p", { class: "secondary num" }, `${day(bs[0].start)}到 ${day(bs.at(-1).start)}，${S.trip.party} 人`),
-      o && el("div", { class: "counts" },
-        n.move > 0 && el("span", { class: "count move" }, `${n.move} 項順延`),
-        n.lost > 0 && el("span", { class: "count lost" }, `${n.lost} 項放棄`),
-        el("span", { class: "count" }, `${bs.length - n.move - n.lost - (o ? 1 : 0)} 項不變`))),
     ...days.map((d) => el("div", { class: "day", "data-key": d }, el("h3", {}, day(d)),
       el("ol", { class: "group" }, bs.filter((b) => b.start.startsWith(d)).map((b) => stopRow(b, ch[b.id], o))))),
   ];
@@ -90,7 +86,7 @@ function optionCard(o) {
     el("span", { class: "opt-main" },
       el("span", { class: "opt-top" },
         el("span", { class: "times num" }, hm(o.dep), el("span", { class: "arrow" }, " → "), hm(o.arr), o.dep.slice(0, 10) !== o.arr.slice(0, 10) && el("small", { class: "small" }, " 隔天")),
-        el("span", { class: "loss num" }, total ? `損失 ${money(total)}` : "沒有損失")),
+        el("span", { class: `loss num${total ? "" : " none"}` }, total ? `損失 ${money(total)}` : "沒有損失")),
       el("span", { class: "small" }, `${o.own ? "續搭原班機 " : ""}${o.code}，${route}${legs.length > 1 ? "，轉機一次" : ""}`),
       el("span", { class: "small secondary num" }, [late(p.delay_min), `多付 ${money(p.extra_cost)}`, `放棄 ${money(p.lost_value)}`].flatMap((t, i, a) => [el("span", { class: "keep" }, i < a.length - 1 ? `${t}，` : t), el("wbr")])),
       o.label !== "備選" && el("span", { class: "badges" }, o.label.split("・").map((t) => el("span", { class: "badge" }, t))),
@@ -199,19 +195,21 @@ function others() {
 // ---------- 主面板 ----------
 function home() {
   const f = S.trip.bookings.filter((b) => b.flight_ids.length), out = f[0], back = f.length > 1 ? f.at(-1) : null, seen = f.length - S.unwatched.length;
-  const add = el("div", { class: "group", "data-key": "own" }, row("加入訂單", "機票、火車、巴士、住宿、門票，可上傳檔案或貼上信件", openImport, true), row("問行程助理", "查訂單編號、航班狀態、天氣和匯率", act(openChat), true));
+  const next = f.find((b) => Date.parse(b.start) > Date.now()), pass = next && ticket(next);
+  const add = el("div", { class: "tiles", "data-key": "own" }, tile("plus", "lime", "加入訂單", "上傳檔案或貼上確認信", openImport), tile("chat", "k-meal", "問行程助理", "訂單、航班、天氣、匯率", act(openChat)));
   if (!S.cfg.demo) return [el("div", { class: "stack", "data-key": "home" }, title("目前一切正常"), el("p", { class: "secondary" }, !f.length ? "這趟行程沒有機票，只整理訂單，不會監控航班。" : `正在監控 ${seen} 班飛機。${S.unwatched.length ? `另外 ${S.unwatched.length} 班的出發機場沒有資料來源，無法自動監控。` : ""}${S.contacts.length ? "一有異動就會通知你。" : "請先設定通知，出狀況時才不會錯過。"}`)),
     !S.contacts.length && el("div", { "data-key": "ask" }, btn("設定通知", openSheet("notify"), "prominent")),
-    add];
+    pass, add];
   const ev = (b, status, delay_min = 0) => act(() => sendEvent({ booking_id: b.id, status, delay_min }));
   return [
     el("div", { class: "stack", "data-key": "home" }, title("目前一切正常"), el("p", { class: "secondary" }, f.length ? `正在監控 ${f.length} 班飛機。一有異動，就會重新安排後面的行程。` : "這趟行程沒有機票，只整理訂單，不會監控航班。")),
+    pass,
     add,
-    out && el("div", { class: "stack", "data-key": "sims" }, el("p", { class: "group-title" }, "模擬一個意外"), el("div", { class: "group" },
-      row("去程取消", out.title, ev(out, "cancelled")),
-      row("去程延誤 1 小時", out.title, ev(out, "delayed", 60)),
-      row("去程延誤 4 小時", out.title, ev(out, "delayed", 240)),
-      back && row("回程取消", back.title, ev(back, "cancelled")))),
+    out && el("div", { class: "stack", "data-key": "sims" }, el("p", { class: "group-title" }, "模擬一個意外"), el("div", { class: "tiles" },
+      tile("cancel", "k-hotel", "去程取消", out.title, ev(out, "cancelled")),
+      tile("clock", "k-activity", "去程延誤 1 小時", out.title, ev(out, "delayed", 60)),
+      tile("clock", "k-train", "去程延誤 4 小時", out.title, ev(out, "delayed", 240)),
+      back && tile("back", "k-flight", "回程取消", back.title, ev(back, "cancelled")))),
     S.view === "home" && disclose("note", "旅行備註",
       el("textarea", { class: "field", "aria-label": "旅行備註", maxlength: "500", placeholder: "例如：同行有長輩，希望不要太晚到", oninput: (e) => { S.note = e.target.value; }, value: S.note }),
       el("p", { class: "footnote" }, S.cfg.ai ? "AI 會參考備註來推薦方案。" : "目前使用模擬模型，不會讀取備註。"),

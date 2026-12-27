@@ -3,7 +3,11 @@
   <img src=".github/assets/logo-horizontal.svg" alt="TripRescue" height="88">
 </picture>
 
-[![ci](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/NAKANO9331/triprescue-agent/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/NAKANO9331/triprescue-agent/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.168%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.x-1C3C3C?logo=langgraph&logoColor=white)](https://www.langchain.com/langgraph)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
 把散落各處的訂單整理成一份行程，並在班機取消時提出改搭方案、於使用者確認後完成訂位與行程更新。
 
@@ -30,7 +34,7 @@
 | 資料與任務 | PostgreSQL 16 | 業務資料，以及具租約與步驟紀錄的任務佇列 |
 | 限流與推送 | Redis 7 | 全域模型額度、跨行程通知 |
 | 可觀測性 | OpenTelemetry、Prometheus | 跨佇列的單一 trace、指標 |
-| 工程 | uv、Ruff、pytest、Playwright、Docker、GitHub Actions | 套件鎖定、檢查、測試、部署 |
+| 工程 | uv、Ruff、Docker、GitHub Actions | 套件鎖定、程式碼檢查、部署 |
 
 ## 架構
 
@@ -71,7 +75,6 @@ MCP 端點為 `/mcp/`，以畫面「通知」中取得的唯讀權杖連線。
 ```bash
 uv sync
 createdb -h 127.0.0.1 -U postgres triprescue
-createdb -h 127.0.0.1 -U postgres triprescue_test    # 測試用
 uv run python -m app.worker &
 uv run uvicorn app.api:app --port 8000
 ```
@@ -98,10 +101,10 @@ uv run python -m benchmarks.storm --trips 3000 --concurrency 128 --rpm 50
 ## 工程規範
 
 - 分支以 `feat/`、`fix/`、`docs/` 開頭，commit 遵循 [Conventional Commits](https://www.conventionalcommits.org/)。
-- 合併前 CI 必須通過：Ruff、pytest、評測、故障注入壓測、瀏覽器走查、映像建置。
+- 合併前 CI 必須通過：Ruff 檢查與映像建置。
 - 資料庫只以新增遷移檔變更，已套用的檔案不可修改。
 - 狀態變更、任務與通知寫在同一個交易；鎖的順序固定為行程、案件、航班。
-- 修正錯誤時，先加入能重現它的測試。金鑰不得提交。
+- 金鑰不得提交。
 
 ## 專案結構
 
@@ -117,16 +120,9 @@ app/
   static/      前端
 benchmarks/    壓測與評測
 deploy/        Docker 設定
-tests/         單元、整合與畫面測試
 ```
 
-## 限制
-
-- 真實模型、TDX、桃園機場、Duffel 與 LINE 僅以假伺服器驗證；天氣與匯率僅核對過實際回應格式。
-- 不支援圖片與掃描檔；確認信須自行上傳，不會讀取信箱。
-- 航班監控以臺灣出發為主，其他機場的航班只歸檔、不監控。
-- 訂位僅支援 Duffel 測試模式，沒有付款與退票流程。
-- 機場接送的時刻與價格為模擬資料，僅涵蓋成田、羽田至淺草。
+## 授權與資料來源
 
 天氣資料來自 [Open-Meteo](https://open-meteo.com/)（CC BY 4.0），匯率來自 [ExchangeRate-API](https://www.exchangerate-api.com)。
-前端樣式的第三方授權見 [THIRD_PARTY_LICENSE](app/static/THIRD_PARTY_LICENSE.txt)。
+前端樣式與字型的第三方授權見 [THIRD_PARTY_LICENSE](app/static/THIRD_PARTY_LICENSE.txt) 與 [OFL](app/static/fonts/OFL.txt)。

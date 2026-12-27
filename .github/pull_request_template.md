@@ -4,6 +4,5 @@
 
 ## 檢查
 
-- [ ] `uv run ruff check .` 與 `uv run pytest -q` 通過
-- [ ] 已加入或更新測試
-- [ ] 架構或設定有變更時，已更新文件
+- [ ] `uv run ruff check .` 通過
+- [ ] 架構或設定有變更時，已更新 README

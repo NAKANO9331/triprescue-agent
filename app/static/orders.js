@@ -1,7 +1,7 @@
 // 訂單頁：依類別整理、檢查結果、匯入、手動加入與編輯。
 import { S, act, draw, openTrip, parseMail, removeOrder, removeTrip, saveCalendar, saveDraft, saveEdit, set } from "./app.js";
 import { el, icon } from "./dom.js";
-import { btn, copyButton, day, hm, money, port, title } from "./kit.js";
+import { btn, chip, copyButton, day, hm, money, port, title } from "./kit.js";
 
 export const KINDS = [["flight", "機票"], ["hotel", "住宿"], ["train", "火車"], ["bus", "巴士"], ["transfer", "接送"], ["activity", "門票與活動"], ["meal", "餐廳"]];
 const when = (s) => `${day(s)} ${hm(s)}`;
@@ -28,7 +28,7 @@ function orderRow(b) {
     ["地點", map && el("a", { href: map, target: "_blank", rel: "noopener noreferrer" }, b.place)], ["訂購", b.vendor],
     ["金額", b.cost ? money(b.cost) + (b.price && b.currency !== "TWD" ? `（原價 ${b.currency} ${b.price.toLocaleString("en-US")}）` : "") : null], ["免費取消", b.cancel_by && `${when(b.cancel_by)} 前`]].filter(([, v]) => v);
   return el("details", { class: "order", "data-key": b.id },
-    el("summary", {}, icon(b.kind), el("span", {}, b.title, el("small", { class: "num" }, `${when(b.start)}${b.ref ? `，${b.ref}` : ""}`)), (() => { const i = icon("chevron"); i.classList.add("chevron"); return i; })()),
+    el("summary", {}, chip(b.kind), el("span", {}, b.title, el("small", { class: "num" }, `${when(b.start)}${b.ref ? `，${b.ref}` : ""}`)), (() => { const i = icon("chevron"); i.classList.add("chevron"); return i; })()),
     el("div", {}, el("dl", { class: "facts num" }, facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
       S.unwatched.includes(b.id) && el("p", { class: "footnote" }, "這個出發機場沒有資料來源，系統無法自動監控，請自行留意航空公司通知。"),
       el("div", { class: "buttons" }, b.ref && copyButton("複製編號", b.ref), btn("編輯", () => { S.edit = { where: "trip", data: fromBooking(b) }; S.error = S.info = ""; draw(); scrollTo(0, 0); }), sure(`o-${b.id}`, "移除", "確定移除", () => removeOrder(b.id)))));

@@ -1,5 +1,6 @@
 import { api, converse, download, hasToken, setToken, stream, upload } from "./api.js";
 import { el, icon, patch } from "./dom.js";
+import { heroView } from "./cards.js";
 import { bar, side, tools, tabs, tripView, sheetView } from "./views.js";
 
 const $ = (s) => document.querySelector(s);
@@ -19,9 +20,14 @@ export function draw() {
   const hadFocus = document.activeElement !== document.body;
   const full = S.view === "import" || !!S.edit;            // 匯入與編輯會佔滿處理區
   document.body.dataset.tab = full ? "act" : S.tab;
+  document.body.classList.toggle("has-case", !!S.case);
+  const h = full && innerWidth < 860 ? [] : heroView();
+  $("#hero").hidden = !h.length;
+  patch($("#hero"), h);
   patch($("#tools"), tools());
   patch($("#tabs"), tabs());
   $("#tabs").hidden = full || !S.trip;
+  document.body.classList.toggle("has-tabs", !$("#tabs").hidden);
   patch($("#trip"), tripView());
   patch($("#side"), side());
   const b = bar();
