@@ -64,7 +64,7 @@ docker compose -f deploy/compose.yml up --build    # http://localhost:8000
 
 預設使用示範行程與模擬模型，不需要金鑰；天氣、匯率與桃園機場航班為公開資料，需要網路。模擬模型只聽得懂常見問法，完整對話請設定真實模型。
 
-接真實服務時，將 `deploy/.env.example` 複製為 `deploy/.env` 並填入設定，例如 `LLM_MODEL=openai:<模型名稱>`；自架模型（Ollama、vLLM）另設 `LLM_BASE_URL`。
+接真實服務時，將 `deploy/.env.example` 複製為 `deploy/.env` 並填入設定，例如 `LLM_MODEL=openai:gpt-6-luna`；自架模型（Ollama、vLLM）另設 `LLM_BASE_URL`。Google 需先 `uv sync --extra google`。
 
 MCP 端點為 `/mcp/`，以畫面「通知」中取得的唯讀權杖連線。
 
@@ -98,6 +98,8 @@ uv run python -m benchmarks.storm --trips 1000 --concurrency 256 --rpm 100000 --
 uv run python -m benchmarks.storm --trips 3000 --concurrency 128 --rpm 50
 ```
 
+行程助理以真實模型 gpt-6-luna 評測 95 題、各 5 次，全部通過（95% 區間 96.1%–100%）；5 種模型故障情境下都能完成或誠實告知。方法、失敗案例與限制見 [真實模型評測](docs/evals/real_model.md)。
+
 ## 工程規範
 
 - 分支以 `feat/`、`fix/`、`docs/` 開頭，commit 遵循 [Conventional Commits](https://www.conventionalcommits.org/)。
@@ -119,6 +121,7 @@ app/
   routes/      HTTP 端點
   static/      前端
 benchmarks/    壓測與評測
+docs/evals/    真實模型評測的方法與結果
 deploy/        Docker 設定
 ```
 
