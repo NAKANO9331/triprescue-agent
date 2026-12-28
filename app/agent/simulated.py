@@ -92,7 +92,16 @@ def when(q: str, today: date, first: date) -> date | None:
     return None
 
 
+def asks_to_change(q: str) -> bool:
+    """要求代為取消或訂購。改搭另外處理，因為有方案可以查。"""
+    return bool(re.search(r"(幫我|替我|直接|麻煩|請).{0,12}(取消|退訂|退票|退掉|預訂|訂一)", q)) and not re.search(r"取消了嗎|取消了沒|有沒有取消|免費取消", q)
+
+
 def decide(q: str, today: date, first: date) -> list[Call]:
+    if "免費取消" in q or "取消期限" in q:
+        return [("check_trip", {})]
+    if m := re.search(r"租車|保險|網卡|簽證|郵輪", q):       # 行程沒有這些類別，用關鍵字查，查不到就會明說
+        return [("list_orders", {"text": m[0]})]
     day, kind = when(q, today, first), next((k for k, p in KIND if re.search(p, q, re.I)), None)
     codes = [c for w, c in sorted(((q.index(w), c) for w, c in CUR.items() if w in q))] + [x for x in re.findall(r"\b[A-Z]{3}\b", q) if x in CUR.values()]
     amount = re.search(r"\d[\d,]*(?:\.\d+)?", q)
@@ -121,6 +130,7 @@ def decide(q: str, today: date, first: date) -> list[Call]:
 
 
 md = lambda s: f"{int(s[5:7])} 月 {int(s[8:10])} 日 {s[11:16]}"
+CANNOT = "我不能取消、改票或訂位，這些操作請在畫面上自行確認。需要的話，我可以先幫你查訂單編號與免費取消期限。"
 STATUS = {"scheduled": "照常", "delayed": "延誤", "cancelled": "取消"}
 
 
@@ -138,9 +148,7 @@ def compose(name: str, d: dict) -> str:
         now = "".join(f"現在是「{o['title']}」的時間。" for o in d["in_progress"] if o["kind"] != "hotel")
         if not d["next"]:
             return now + "後面沒有其他行程了。"
-        h, m = divmod(d["starts_in_minutes"], 60)
-        left = f"{h // 24} 天 {h % 24} 小時" if h >= 48 else f"{h} 小時 {m} 分鐘" if h else f"{m} 分鐘"
-        return f"{now}下一個是「{d['next']['title']}」，{md(d['next']['start'])} 開始，還有 {left}。"
+        return f"{now}下一個是「{d['next']['title']}」，{md(d['next']['start'])} 開始，還有 {d['starts_in']}。"
     if name == "check_trip":
         return "沒有發現問題。" if not d["problems"] else f"發現 {len(d['problems'])} 件事要留意：\n" + "\n".join(f"{p['title']}：{p['detail']}" for p in d["problems"])
     if name == "spending":
@@ -172,5 +180,7 @@ def converse(messages: list[BaseMessage]) -> tuple[str, list[Call]]:
         return "\n".join(compose(m.name, json.loads(m.content)) for m in used), []
     head = next((m.content for m in messages if isinstance(m, SystemMessage)), "")
     d = [date.fromisoformat(x) for x in re.findall(r"\d{4}-\d\d-\d\d", head)] or [date.today()]
+    if asks_to_change(str(last.content)):
+        return CANNOT, []
     calls = decide(str(last.content), d[0], d[1] if len(d) > 1 else d[0])
     return ("" if calls else HELP), calls

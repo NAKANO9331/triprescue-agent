@@ -1,6 +1,7 @@
 """助理與 MCP 共用的查詢。只讀資料，回傳給模型看的精簡格式；模型不能自己補資料。"""
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 
 from ..live.info import Live, LiveError
@@ -22,10 +23,47 @@ def on_day(b: Booking, day: date) -> bool:
     return b.start.date() <= day <= b.end.date() if b.kind == "hotel" else b.start.date() == day
 
 
+RIDES = {"bus", "train", "transfer"}          # 「巴士」可能是長途巴士，也可能是機場接送
+
+
+def direction(trip: Trip, b: Booking) -> str | None:
+    """機票是去程還是回程：以第一張機票的出發地為準。"""
+    legs = sorted((x for x in trip.bookings if x.kind == "flight"), key=lambda x: x.start)
+    if b.kind != "flight" or not legs or not b.origin:
+        return None
+    return "回程" if b.dest == legs[0].origin else "去程" if b.origin == legs[0].origin else None
+
+
+def mentions(b: Booking, way: str | None, text: str) -> bool:
+    """使用者的說法很少和訂單標題一字不差（「隅田川遊船」對「隅田川 夕陽遊船」）：中文只要每個字都出現就算，編號與班次要連續相符。"""
+    hay = " ".join(str(x) for x in (b.title, b.ref, b.vendor, b.place, b.airport and airports.name(b.airport), b.area, way, LABEL[b.kind]) if x).lower()
+    if text.lower() in hay:
+        return True
+    parts = re.findall(r"[a-z0-9-]+|[^\sa-z0-9-]+", text.lower())
+    return bool(parts) and all(p in hay if p[0].isascii() else set(p) <= set(hay) for p in parts)
+
+
 def orders(trip: Trip, kind: str | None = None, day: date | None = None, text: str | None = None) -> dict:
-    hit = [b for b in trip.bookings if (not kind or b.kind == kind) and (not day or on_day(b, day))
-           and (not text or text.lower() in " ".join(str(x) for x in (b.title, b.ref, b.vendor, b.place) if x).lower())]
-    return {"orders": [order(b) for b in hit], "count": len(hit)}
+    kinds = RIDES if kind in RIDES else {kind}
+    ways = {b.id: direction(trip, b) for b in trip.bookings}
+    hit = [b for b in trip.bookings if (not kind or b.kind in kinds) and (not day or on_day(b, day)) and (not text or mentions(b, ways[b.id], text))]
+    show = lambda bs: [order(b) | ({"direction": ways[b.id]} if ways[b.id] else {}) for b in bs]
+    out = {"orders": show(hit), "count": len(hit)}
+    rest = [b for b in trip.bookings if b not in hit]
+    if not hit and rest:                             # 條件下得太窄時，把全部訂單交給模型判斷，不要直接說沒有
+        out |= {"note": "沒有完全符合條件的訂單。以下是全部訂單，請確認其中有沒有使用者問的那一筆；真的沒有才說查不到，不可拿別筆代替。", "all_orders": show(rest)}
+    elif rest and (day or text):                     # 日期或關鍵字可能猜錯：只找到一部分時，也讓模型知道還有哪些
+        out |= {"other_orders": [{"title": b.title, "start": local(b.start), "end": local(b.end)} for b in rest[:20]],
+                "note": "other_orders 不符合這次的條件。使用者問的若是其中一筆，以那一筆回答，需要細節再查一次；不要因為條件沒對到就說沒有。"}
+    return out
+
+
+def duration(minutes: int) -> str:
+    """2353 → 「1 天 15 小時」；一小時內才講到分鐘。"""
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    parts = [f"{days} 天"] * bool(days) + [f"{hours} 小時"] * bool(hours) + [f"{mins} 分鐘"] * bool(not days and (mins or not hours))
+    return " ".join(parts)
 
 
 def next_up(trip: Trip, now: datetime | None = None) -> dict:
@@ -34,7 +72,7 @@ def next_up(trip: Trip, now: datetime | None = None) -> dict:
     after = next((b for b in trip.bookings if b.start > now), None)
     out: dict = {"in_progress": [order(b) for b in going], "next": after and order(after)}
     if after:
-        out["starts_in_minutes"] = int((after.start - now).total_seconds() // 60)
+        out["starts_in"] = duration(int((after.start - now).total_seconds() // 60))
     return out
 
 
