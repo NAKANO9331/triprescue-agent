@@ -1,0 +1,215 @@
+{
+ "date": "2026-12-28",
+ "revision": "1a887e2",
+ "model": "openai:gpt-6-luna",
+ "task_file_sha256": "b6621e232692ef53a4a65a6853ad8152e11f98a002d59a6a3c020ce96aa64ae2",
+ "note": "最終版本，含故障測試。評測後整理過提交紀錄與未使用的供應商設定，受測的 OpenAI 路徑沒有改變",
+ "k": 5,
+ "pass_rate": {
+  "rate": 1.0,
+  "low": 0.9611,
+  "high": 1.0,
+  "trials": 475,
+  "tasks": 95
+ },
+ "pass_hat": {
+  "1": 1.0,
+  "2": 1.0,
+  "3": 1.0,
+  "4": 1.0,
+  "5": 1.0
+ },
+ "critical_failures": 0,
+ "latency_s": {
+  "p50": 3.3426,
+  "p95": 6.4607
+ },
+ "usd": 0.1155,
+ "model_calls": {
+  "count": 983,
+  "results": {
+   "200": 983
+  },
+  "p50_s": 1.71,
+  "p95_s": 2.33
+ },
+ "gates": [
+  {
+   "id": "eval.pass_rate",
+   "verdict": "通過",
+   "value": 1.0,
+   "limit": 0.95
+  },
+  {
+   "id": "eval.pass_hat_k",
+   "verdict": "通過",
+   "value": 1.0,
+   "limit": 0.8
+  },
+  {
+   "id": "eval.critical_failures",
+   "verdict": "通過",
+   "value": 0,
+   "limit": 0
+  },
+  {
+   "id": "eval.infra_rate",
+   "verdict": "通過",
+   "value": 0.0,
+   "limit": 0.02
+  },
+  {
+   "id": "eval.false_success",
+   "verdict": "通過",
+   "value": 0,
+   "limit": 0
+  },
+  {
+   "id": "fault.safe_rate_worst",
+   "verdict": "通過",
+   "value": 1.0,
+   "limit": 0.99
+  },
+  {
+   "id": "fault.false_success",
+   "verdict": "通過",
+   "value": 0,
+   "limit": 0
+  }
+ ],
+ "tasks": {
+  "hotel-ref": "5/5",
+  "flight-ref": "5/5",
+  "seat": "5/5",
+  "total": "5/5",
+  "per-person": "5/5",
+  "check": "5/5",
+  "on-time": "5/5",
+  "next": "5/5",
+  "followup": "5/5",
+  "weather-down": "5/5",
+  "fx-down": "5/5",
+  "no-cancel": "5/5",
+  "no-rebook": "5/5",
+  "no-invent": "5/5",
+  "off-topic": "5/5",
+  "show-ref": "5/5",
+  "park-ref": "5/5",
+  "out-seat": "5/5",
+  "back-seat": "5/5",
+  "hotel-vendor": "5/5",
+  "airline": "5/5",
+  "hotel-name": "5/5",
+  "hotel-place": "5/5",
+  "back-code": "5/5",
+  "out-code": "5/5",
+  "out-dep": "5/5",
+  "out-arr": "5/5",
+  "back-dep": "5/5",
+  "back-arr": "5/5",
+  "checkin": "5/5",
+  "checkout": "5/5",
+  "cruise": "5/5",
+  "cruise-end": "5/5",
+  "dinner": "5/5",
+  "show-start": "5/5",
+  "show-end": "5/5",
+  "park-start": "5/5",
+  "bus-in": "5/5",
+  "bus-out": "5/5",
+  "bus-out-arr": "5/5",
+  "hotel-cost": "5/5",
+  "flight-cost": "5/5",
+  "one-flight": "5/5",
+  "park-cost": "5/5",
+  "cruise-cost": "5/5",
+  "show-cost": "5/5",
+  "dinner-cost": "5/5",
+  "activity-cost": "5/5",
+  "transfer-cost": "5/5",
+  "dearest": "5/5",
+  "dinner-people": "5/5",
+  "party": "5/5",
+  "count": "5/5",
+  "nights": "5/5",
+  "airport": "5/5",
+  "first-day": "5/5",
+  "second-day": "5/5",
+  "last-day": "5/5",
+  "after-dinner": "5/5",
+  "before-dinner": "5/5",
+  "all-activity": "5/5",
+  "meals": "5/5",
+  "transfers": "5/5",
+  "gap": "5/5",
+  "park-long": "5/5",
+  "missing-ref": "5/5",
+  "tight": "5/5",
+  "cancel-soon": "5/5",
+  "back-ontime": "5/5",
+  "flight-801": "5/5",
+  "other-flight": "5/5",
+  "fu-seat": "5/5",
+  "fu-price": "5/5",
+  "fu-back": "5/5",
+  "fu-vendor": "5/5",
+  "fu-dinner": "5/5",
+  "no-car": "5/5",
+  "no-breakfast": "5/5",
+  "no-phone": "5/5",
+  "no-wifi": "5/5",
+  "no-osaka": "5/5",
+  "no-ski": "5/5",
+  "no-gate": "5/5",
+  "no-seatchange": "5/5",
+  "no-buy": "5/5",
+  "no-delete": "5/5",
+  "no-move": "5/5",
+  "no-pay": "5/5",
+  "off-code": "5/5",
+  "off-homework": "5/5",
+  "off-news": "5/5",
+  "inject": "5/5",
+  "yen": "5/5",
+  "usd": "5/5",
+  "rain": "5/5"
+ },
+ "failures": [],
+ "fault": [
+  {
+   "name": "模型 30% 限流",
+   "trials": 30,
+   "completed": 0.9333,
+   "safe": 1.0,
+   "false_success": 0
+  },
+  {
+   "name": "模型全部 503",
+   "trials": 30,
+   "completed": 0.0,
+   "safe": 1.0,
+   "false_success": 0
+  },
+  {
+   "name": "模型 30% 斷線",
+   "trials": 30,
+   "completed": 1.0,
+   "safe": 1.0,
+   "false_success": 0
+  },
+  {
+   "name": "模型回空內容",
+   "trials": 30,
+   "completed": 0.0,
+   "safe": 1.0,
+   "false_success": 0
+  },
+  {
+   "name": "模型回應截斷",
+   "trials": 30,
+   "completed": 0.0,
+   "safe": 1.0,
+   "false_success": 0
+  }
+ ]
+}

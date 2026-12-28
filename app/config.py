@@ -16,6 +16,7 @@ if not DEMO_MODE and APP_SECRET == "dev-only-secret":
 # LLM
 LLM_MODEL = os.getenv("LLM_MODEL", "mock")        # mock，或「供應商:模型」，例如 openai:<模型名稱>。金鑰用該供應商慣用的環境變數
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")      # 相容 OpenAI 介面的自架或第三方服務才需要
+LLM_REASONING = os.getenv("LLM_REASONING", "low")  # 推理強度，只用於 OpenAI 的推理機型；預設的 medium 對即時對話太慢
 LLM_RPM = _i("LLM_RPM", 3000)            # 全域（跨 worker）每分鐘請求上限
 LLM_TIMEOUT_S = _i("LLM_TIMEOUT_S", 30)
 AGENT_MAX_TURNS = _i("AGENT_MAX_TURNS", 8)

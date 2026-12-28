@@ -1,11 +1,12 @@
 """模型閘道：任何 LangChain 支援的模型都從這裡呼叫，統一處理限流、重試、熔斷與追蹤。
 
-換模型只改 LLM_MODEL，例如 openai:<模型名稱>、google_genai:<模型名稱>、ollama:<模型名稱>。
+換模型只改 LLM_MODEL，例如 openai:gpt-6-luna、google_genai:<模型名稱>、ollama:<模型名稱>。
 """
 from __future__ import annotations
 
 import asyncio
 import random
+import re
 import time
 
 from langchain_core.language_models import BaseChatModel
@@ -80,6 +81,8 @@ class LLM:
                     for k in ("input_tokens", "output_tokens"):
                         s.set_attribute(f"gen_ai.usage.{k}", (r.usage_metadata or {}).get(k, 0))
                 self.breaker.ok()
+                if "length" in (meta := r.response_metadata).values() or meta.get("status") == "incomplete" or meta.get("stop_reason") == "max_tokens":
+                    raise LLMError("回覆超過輸出上限，內容不完整")      # 半份工具參數或半句答案都不能用
                 return r
             except LLMError:
                 raise
@@ -109,4 +112,6 @@ def make_llm(bus: Bus) -> LLM:
         return simulated(bus)
     from langchain.chat_models import init_chat_model
     extra = {"base_url": config.LLM_BASE_URL} if config.LLM_BASE_URL else {}
+    if not config.LLM_BASE_URL and re.match(r"openai:(gpt-[5-9]|o\d)", config.LLM_MODEL):
+        extra = {"use_responses_api": True, "reasoning": {"effort": config.LLM_REASONING}}    # 推理機型的工具呼叫只能走 Responses API
     return LLM(init_chat_model(config.LLM_MODEL, max_retries=0, timeout=config.LLM_TIMEOUT_S, **extra), config.LLM_MODEL, bus)
