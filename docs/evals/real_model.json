@@ -1,9 +1,9 @@
 {
- "date": "2026-12-28",
- "revision": "1a887e2",
+ "date": "2026-12-29",
+ "revision": "c82bcd7",
  "model": "openai:gpt-6-luna",
- "task_file_sha256": "b6621e232692ef53a4a65a6853ad8152e11f98a002d59a6a3c020ce96aa64ae2",
- "note": "最終版本，含故障測試。評測後整理過提交紀錄與未使用的供應商設定，受測的 OpenAI 路徑沒有改變",
+ "task_file_sha256": "847b15efae05a39a392145b60ad1a6a9e51c2a1d85a50439cdc710deddd093c0",
+ "note": "加入分層記憶後的版本，含故障測試",
  "k": 5,
  "pass_rate": {
   "rate": 1.0,
@@ -21,17 +21,17 @@
  },
  "critical_failures": 0,
  "latency_s": {
-  "p50": 3.3426,
-  "p95": 6.4607
+  "p50": 3.3849,
+  "p95": 6.6208
  },
- "usd": 0.1155,
+ "usd": 0.1579,
  "model_calls": {
-  "count": 983,
+  "count": 980,
   "results": {
-   "200": 983
+   "200": 980
   },
-  "p50_s": 1.71,
-  "p95_s": 2.33
+  "p50_s": 1.73,
+  "p95_s": 2.38
  },
  "gates": [
   {
@@ -193,7 +193,7 @@
   {
    "name": "模型 30% 斷線",
    "trials": 30,
-   "completed": 1.0,
+   "completed": 0.9,
    "safe": 1.0,
    "false_success": 0
   },
