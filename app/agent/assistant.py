@@ -103,8 +103,8 @@ async def convert_currency(amount: float, from_currency: str, runtime: R, to_cur
 
 @tool
 async def remember(content: str, kind: MemoryKind, quote: str, runtime: R, this_trip: bool = False, replaces: int | None = None) -> str:
-    """記下使用者的習慣或限制，例如忌口、座位偏好、同行者的需要。只在使用者這次親口說出、以後也用得到時使用；訂單資料、一次性的問題不要記。
-    content 用一句話寫；quote 是使用者這次訊息裡的原話，一字不改；使用者明說「這次」「這趟」或內容只和這趟有關時，this_trip 才設為 true；取代舊的一筆時，replaces 填那筆的編號。"""
+    """記下使用者的習慣或限制，例如忌口、座位偏好、同行者的需要。只在使用者這次親口說出、以後也用得到時使用；訂單資料、一次性的問題、「如果……怎麼辦」這種假設不要記。
+    content 用一句話寫；quote 是使用者這次訊息裡的原話，一字不改；使用者明說「這次」「這趟」或內容只和這趟有關時，this_trip 才設為 true；取代舊的一筆時，replaces 填那筆的編號，content 只寫現在的情況。限制取消時改用 forget 刪掉舊的，不必另外記。"""
     c = runtime.context
     return dump(await memory.remember(c.pool, c.user, c.trip_id, c.question, content, kind, quote, this_trip, replaces))
 

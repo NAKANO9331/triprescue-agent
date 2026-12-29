@@ -29,6 +29,8 @@ MAX_SUMMARY = 300
 SECRET = re.compile(r"護照|身分證|信用卡|卡號|密碼|驗證碼|\d[\d -]{7,}")
 ASKING = re.compile(r"[?？嗎呢]\s*$|什麼|多少|哪|幾點|幾號|幾筆|如何|怎麼|有沒有")
 THIS_TIME = re.compile(r"這次|這趟|這回|這一趟|本次|第[一二三四五六七八九十\d]+天|[今明後當]天|最後一天|\d+\s*[日號]")
+UNKNOWN = re.compile(r"(?:什麼|哪|誰|多少|怎麼|有沒有|是不是)(?!.*[都也])")          # 「我什麼海鮮都不吃」是陳述，不是問句
+IF = re.compile(r"如果|假如|假設|萬一|要是")
 plain = lambda s: re.sub(r"[\s，。、！？,.!?「」]", "", s).lower()
 
 
@@ -41,6 +43,23 @@ def quoted(quote: str, said: str) -> None:
         raise Rejected("quote 必須是使用者這次訊息裡的原話")
 
 
+def stated(quote: str, said: str) -> None:
+    """問句與假設不是使用者的習慣。只看原話所在的那個子句，所以「我不吃牛，有什麼推薦」仍然可以記。"""
+    want = plain(quote)
+    for sentence in re.split(r"[。！!\n]|(?<=[?？])", said):
+        text = plain(sentence)
+        if want not in text:
+            continue
+        at = text.index(want)
+        clause = plain(next((c for c in re.split(r"[，,；;]", sentence) if want in plain(c)), sentence))
+        before = clause[:clause.index(want)] if want in clause else ""
+        if UNKNOWN.search(before + want) or text[at + len(want):] in ("嗎", "呢") or want.endswith("嗎"):
+            raise Rejected("這是問句，不是使用者說出的習慣，不要記；請直接回答問題")
+        if IF.search(before + want) and ASKING.search(sentence.strip()):
+            raise Rejected("這是假設的情況，不是使用者說出的習慣，不要記；請直接回答問題")
+        return
+
+
 async def recall(pool, user: str, trip_id: int) -> list[dict]:
     rows = await pool.fetch("""SELECT id, trip_id, kind, content, quote FROM memories WHERE user_id=$1 AND (trip_id IS NULL OR trip_id=$2)
                                ORDER BY trip_id NULLS LAST, updated_at DESC LIMIT $3""", user, trip_id, MAX_ITEMS * 2)
@@ -50,6 +69,7 @@ async def recall(pool, user: str, trip_id: int) -> list[dict]:
 async def remember(pool, user: str, trip_id: int, said: str, content: str, kind: str, quote: str, this_trip: bool = False, replaces: int | None = None) -> dict:
     content = " ".join(content.split())
     quoted(quote, said)
+    stated(quote, said)
     if not content or len(content) > MAX_CONTENT:
         raise Rejected(f"內容要在 {MAX_CONTENT} 字以內")
     if SECRET.search(content) or SECRET.search(quote):
