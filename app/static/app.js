@@ -242,9 +242,12 @@ export const saveCalendar = () => download(`/api/trips/${S.trip.id}/calendar.ics
 export async function openChat() {
   S.tab = "chat";
   if (!S.chat.loaded) S.chat.messages = (await api("GET", `/api/trips/${S.trip.id}/chat`)).messages;
+  await loadMemories();
   S.chat.loaded = true;
 }
-export async function clearChat() { await api("DELETE", `/api/trips/${S.trip.id}/chat`); S.chat = { messages: [], text: "", steps: null, loaded: true }; }
+async function loadMemories() { S.chat.memories = (await api("GET", `/api/trips/${S.trip.id}/memories`)).memories; }
+export async function clearChat() { await api("DELETE", `/api/trips/${S.trip.id}/chat`); S.chat = { messages: [], text: "", steps: null, loaded: true, memories: S.chat.memories }; }
+export async function dropMemory(id) { await api("DELETE", `/api/trips/${S.trip.id}/memories/${id}`); await loadMemories(); }
 
 export async function askAssistant(text) {
   const c = S.chat, q = text.trim();
@@ -264,6 +267,7 @@ export async function askAssistant(text) {
   } catch (e) {
     c.messages = [...c.messages, { id: `e${Date.now()}`, role: "assistant", text: `${e.message}。`, tools: [], failed: true }];
   }
+  if (c.messages.at(-1).tools?.some((t) => t.name === "remember" || t.name === "forget")) await loadMemories().catch(() => {});
   c.steps = null;
   show();
   $("#live").textContent = c.messages.at(-1).text;

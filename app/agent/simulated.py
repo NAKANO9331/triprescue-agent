@@ -98,6 +98,9 @@ def asks_to_change(q: str) -> bool:
 
 
 def decide(q: str, today: date, first: date) -> list[Call]:
+    if m := re.search(r"(?:請?(?:幫我)?記住|記得)[，,：:\s]*([^。！？?!，,]{2,50})|(我[^。！？?!，,]{0,8}(?:不吃|不能吃|過敏|喜歡|偏好|習慣|怕)[^。！？?!，,]{0,40})", q):
+        said = (m[1] or m[2]).strip()
+        return [("remember", {"content": said, "kind": "飲食" if re.search("吃|過敏|素", said) else "其他", "quote": said})]
     if "免費取消" in q or "取消期限" in q:
         return [("check_trip", {})]
     if m := re.search(r"租車|保險|網卡|簽證|郵輪", q):       # 行程沒有這些類別，用關鍵字查，查不到就會明說
@@ -166,6 +169,10 @@ def compose(name: str, d: dict) -> str:
             return "目前沒有需要處理的航班異動。"
         return "\n".join(f"{x['flight']}：" + ("；".join(f"{o['flight']} {o['depart'][11:16]} 出發、{o['arrive'][11:16]} 抵達，多付 NT${o['extra_cost_twd']:,}" for o in x["options"]) or "還沒有替代方案")
                          for x in d["disruptions"]) + "\n要改搭請在「處理」頁確認。"
+    if name == "remember":
+        return f"已經記下：{d['remembered']}（{d['scope']}）。"
+    if name == "forget":
+        return f"已經刪除：{d['forgotten']}。"
     if name == "weather":
         return f"{d['city']} {int(d['date'][5:7])} 月 {int(d['date'][8:10])} 日：{d['sky']}，{d['low']} 到 {d['high']} 度，降雨機率 {d['rain_pct']}%。"
     if name == "convert_currency":

@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from . import config, notify
 from .agent.graph import fallback, run_agent
 from .agent.llm import LLM
+from .agent.memory import recall, summarize
 from .flights.airline import Airline, ProviderTimeout, SourceDown
 from .flights.status import MATERIAL_MIN
 from .infra.bus import Bus, RateLimited
@@ -168,7 +169,8 @@ async def plan(ctx: Ctx) -> None:
             out["version"], out.get("excluded"), NOTICE["conflict"] if out.get("conflict") else None)
         if status == "awaiting_choice":
             await enqueue(con, "expire", f"expire:{cid}:{rnd}", {"case_id": cid, "round": rnd}, 200, config.CHOICE_TTL_S)
-            note = Trip.model_validate(c["doc"]).prefs.note.strip()
+            note = Trip.model_validate(c["doc"]).prefs.note.strip() or await con.fetchval(
+                "SELECT 1 FROM memories WHERE user_id=$1 AND (trip_id IS NULL OR trip_id=$2) LIMIT 1", c["user_id"], c["trip_id"])
             if len(out["options"]) > 1 and (note or config.REFINE_WHEN == "always"):
                 await enqueue(con, "refine", f"refine:{cid}:{rnd}", {"case_id": cid, "round": rnd}, 100 + min(ctx.priority, 90))
             await notify.queue(con, cid, "action")
@@ -219,7 +221,8 @@ async def refine(ctx: Ctx) -> None:
         k = await candidates(ctx.deps, ctx.pool, c)
         if k["broken"] is None or not k["its"]:
             return {"planner": "fallback"}
-        final, trace, who = await run_agent(ctx.deps.llm, k["trip"], k["broken"].id, k["its"], c["impact"])
+        habits = [m["content"] for m in await recall(ctx.pool, c["user_id"], c["trip_id"])]
+        final, trace, who = await run_agent(ctx.deps.llm, k["trip"], k["broken"].id, k["its"], c["impact"], habits)
         return {"planner": who, "trace": trace, "options": to_options(final) if who == "agent" else None}
 
     out = await ctx.step("ask", ask)                         # LLM 結果先落地，之後當機也不會重花錢
@@ -508,4 +511,5 @@ async def on_dead(con, job: dict) -> None:
 
 
 HANDLERS = {"fanout": fanout, "plan": plan, "execute": execute, "compensate": compensate, "release": release, "expire": expire,
-            "recheck": recheck, "refine": refine, "settle": record_booking, "notify": notify.deliver, "cleanup": cleanup}
+            "recheck": recheck, "refine": refine, "settle": record_booking, "notify": notify.deliver, "cleanup": cleanup,
+            "summarize": summarize}

@@ -1,7 +1,7 @@
 // 行程助理的對話畫面。
-import { S, act, askAssistant, clearChat, draw } from "./app.js";
+import { S, act, askAssistant, clearChat, draw, dropMemory } from "./app.js";
 import { el, icon } from "./dom.js";
-import { btn, copyButton, notice, title } from "./kit.js";
+import { btn, copyButton, disclose, notice, title } from "./kit.js";
 
 const IDEAS = ["接下來要去哪裡？", "飯店的訂單編號？", "我的飛機準時嗎？", "第二天有什麼行程？", "行程有沒有問題？", "5000 日圓是多少台幣？"];
 
@@ -15,6 +15,10 @@ function bubble(m) {
     refs.length > 0 && refs.length <= 3 && el("div", { class: "buttons" }, refs.map((o) => copyButton(`複製 ${o.ref}`, o.ref))));
 }
 
+const memoryRow = (m) => el("div", { class: "memory", "data-key": `m-${m.id}` },
+  el("p", {}, m.content, el("small", { class: "secondary" }, `${m.kind}・${m.this_trip ? "只限這趟行程" : "每趟行程"}・你說過「${m.quote}」`)),
+  btn("刪除", act(() => dropMemory(m.id)), "tinted small-btn", { "aria-label": `刪除記憶：${m.content}` }));
+
 export function chatView() {
   const c = S.chat, send = () => askAssistant(c.text);
   return [el("div", { class: "stack", "data-key": "chat-head" }, title("行程助理")),
@@ -24,5 +28,6 @@ export function chatView() {
   el("form", { class: "ask", "data-key": "ask", onsubmit: (e) => { e.preventDefault(); send(); } },
     el("input", { class: "field", "aria-label": "問題", placeholder: "輸入問題", maxlength: "1000", autocomplete: "off", value: c.text, oninput: (e) => { c.text = e.target.value; } }),
     el("button", { type: "submit", class: "btn prominent", disabled: !!c.steps }, "送出")),
+  c.memories?.length > 0 && disclose("memories", `記得的事（${c.memories.length}）`, c.memories.map(memoryRow)),
   c.messages.length > 0 && el("div", { "data-key": "clear" }, btn("清除對話", act(clearChat), "plain"))];
 }

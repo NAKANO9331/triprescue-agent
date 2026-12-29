@@ -93,7 +93,7 @@ class Worker:
         return await self.pool.fetch(
             """UPDATE jobs SET status='running', attempts=attempts+1, worker=$2,
                       lease_until=now() + $3 * interval '1 second'
-               WHERE id IN (SELECT id FROM jobs WHERE status='queued' AND run_at <= now() AND ($4::bool IS NULL OR (kind='refine') = $4)
+               WHERE id IN (SELECT id FROM jobs WHERE status='queued' AND run_at <= now() AND ($4::bool IS NULL OR (kind IN ('refine','summarize')) = $4)
                             ORDER BY priority, run_at LIMIT $1 FOR UPDATE SKIP LOCKED)
                RETURNING *""", n, self.name, config.LEASE_S, self.agent_only)
 

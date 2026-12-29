@@ -25,6 +25,7 @@ MOCK_LATENCY_MS = _i("MOCK_LATENCY_MS", 300)
 MOCK_FAIL_RATE = float(os.getenv("MOCK_FAIL_RATE", "0"))
 
 CHAT_DEADLINE_S = _i("CHAT_DEADLINE_S", 40)          # 行程助理回答一個問題的時限
+CHAT_CONTEXT_TOKENS = _i("CHAT_CONTEXT_TOKENS", 8000)  # 每次呼叫模型的輸入上限（估算值），超過就從最舊的內容開始壓縮
 
 # 任務
 WORKER_CONCURRENCY = _i("WORKER_CONCURRENCY", 32)

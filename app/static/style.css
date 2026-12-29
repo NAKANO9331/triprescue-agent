@@ -251,6 +251,9 @@ label.stackd .field { font-size: 1rem; color: var(--label); }
 
 /* ---------- 助理 ---------- */
 .chat { display: grid; gap: 14px; }
+.memory { display: flex; align-items: center; gap: 12px; }
+.memory p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.memory small { display: block; }
 .said { justify-self: end; max-width: 85%; padding: 11px 18px; border-radius: 22px 22px 6px 22px; background: var(--brand); color: var(--label); font-weight: 500; overflow-wrap: anywhere; }
 .answer { display: grid; gap: 10px; padding: 16px 18px; border-radius: 6px 22px 22px 22px; background: var(--cell); }
 .answer .text { white-space: pre-line; overflow-wrap: anywhere; }
