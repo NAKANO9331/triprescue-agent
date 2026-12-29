@@ -97,8 +97,11 @@ def asks_to_change(q: str) -> bool:
     return bool(re.search(r"(幫我|替我|直接|麻煩|請).{0,12}(取消|退訂|退票|退掉|預訂|訂一)", q)) and not re.search(r"取消了嗎|取消了沒|有沒有取消|免費取消", q)
 
 
+ASKED = re.compile(r"[?？嗎呢]\s*$|什麼|哪|如果|假如|是不是|有沒有")
+
+
 def decide(q: str, today: date, first: date) -> list[Call]:
-    if m := re.search(r"(?:請?(?:幫我)?記住|記得)[，,：:\s]*([^。！？?!，,]{2,50})|(我[^。！？?!，,]{0,8}(?:不吃|不能吃|過敏|喜歡|偏好|習慣|怕)[^。！？?!，,]{0,40})", q):
+    if not ASKED.search(q) and (m := re.search(r"(?:請?(?:幫我)?記住|記得)[，,：:\s]*([^。！？?!，,]{2,50})|(我[^。！？?!，,]{0,8}(?:不吃|不能吃|過敏|喜歡|偏好|習慣|怕)[^。！？?!，,]{0,40})", q)):
         said = (m[1] or m[2]).strip()
         return [("remember", {"content": said, "kind": "飲食" if re.search("吃|過敏|素", said) else "其他", "quote": said})]
     if "免費取消" in q or "取消期限" in q:
