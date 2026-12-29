@@ -28,6 +28,7 @@ FOLD = 6                                                     # 超出的部分�
 MAX_SUMMARY = 300
 SECRET = re.compile(r"護照|身分證|信用卡|卡號|密碼|驗證碼|\d[\d -]{7,}")
 ASKING = re.compile(r"[?？嗎呢]\s*$|什麼|多少|哪|幾點|幾號|幾筆|如何|怎麼|有沒有")
+THIS_TIME = re.compile(r"這次|這趟|這回|這一趟|本次|第[一二三四五六七八九十\d]+天|[今明後當]天|最後一天|\d+\s*[日號]")
 plain = lambda s: re.sub(r"[\s，。、！？,.!?「」]", "", s).lower()
 
 
@@ -55,6 +56,8 @@ async def remember(pool, user: str, trip_id: int, said: str, content: str, kind:
         raise Rejected("證件、付款資料與密碼不能記下，請提醒使用者不要在對話中提供")
     if extra := set(re.findall(r"\d+", content)) - set(re.findall(r"\d+", quote)):
         raise Rejected(f"原話沒有提到 {'、'.join(sorted(extra))}")
+    if kind in ("飲食", "座位") and not THIS_TIME.search(said):          # 忌口與座位是個人習慣；沒說「這次」就不只限這趟，否則下次會忘記
+        this_trip = False
     scope = trip_id if this_trip else None
     async with pool.acquire() as con, con.transaction():
         await con.execute("SELECT pg_advisory_xact_lock(727002, hashtext($1))", user)      # 同時記兩件事時，數量上限仍然準確
